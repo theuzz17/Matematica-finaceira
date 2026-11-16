@@ -66,6 +66,12 @@ const Som = (() => {
     nota(c, 277.18, t + 0.19, 0.45, { onda: 'square', vol: 0.26, filtro: 1200, cair: 0.94 });
   });
 
+  // Baú abrindo: brilho subindo e acorde final. "Fiuuu... tchanã!"
+  const premio = () => tocar((c, t) => {
+    [392, 523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => nota(c, f, t + i * 0.06, 0.22, { onda: 'sine', vol: 0.16 }));
+    [523.25, 659.25, 783.99].forEach(f => nota(c, f, t + 0.42, 0.9, { vol: 0.22 }));
+  });
+
   // Um "plim" curto para mostrar que o som foi ligado.
   const aviso = () => tocar((c, t) => nota(c, 880, t, 0.3, { vol: 0.3 }));
 
@@ -89,5 +95,5 @@ const Som = (() => {
     atualizarBotao();
   });
 
-  return { preparar, acerto, erro, get ligado() { return ligado; } };
+  return { preparar, acerto, erro, premio, get ligado() { return ligado; } };
 })();

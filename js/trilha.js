@@ -1,5 +1,5 @@
 /* =========================================================
-   TRILHA — 3 mundos, 33 fases e bifurcações.
+   TRILHA — 5 mundos, 52 fases e bifurcações.
    Os ids das fases antigas (f1...f11) continuam os mesmos:
    o progresso que já está salvo continua valendo.
    Uma fase que já foi jogada nunca volta a ficar bloqueada.
@@ -49,6 +49,29 @@ const INFO_FASES = {
   f31: { nome: 'Torre dos Juros', icone: '🗼', cor: '#9333ea', desc: 'Juros simples, compostos e dívidas no nível difícil.', geradores: [...G_JUROS, ...G_COMPOSTOS, ...G_CREDITO], semFacil: true },
   f32: { nome: 'Roda da Sabedoria', icone: '🦉', cor: '#a16207', desc: 'Consumo, direitos, golpes e economia.', geradores: [...G_CONSUMO, ...G_DIREITOS, ...G_GOLPES2, ...G_ECONOMIA], semFacil: true, conceitual: true },
   f33: { nome: 'Grande Desafio Final', icone: '👑', cor: '#c98a00', desc: 'O desafio mais difícil da trilha: tudo junto!', qtd: 10 },
+
+  // Mundo 4 — gráficos (inclui questões de MONTAR o gráfico)
+  f34: { nome: 'Galpão das Colunas', icone: '📊', cor: '#2563eb', desc: 'Leia, compare e monte gráficos de colunas e barras.', geradores: G_COLUNAS },
+  f35: { nome: 'Esteira das Linhas', icone: '📈', cor: '#0891b2', desc: 'Gráficos de linhas: o dinheiro mudando mês a mês.', geradores: G_LINHAS },
+  f36: { nome: 'Roda dos Setores', icone: '🍕', cor: '#ea580c', desc: 'Gráficos de setores (pizza), porcentagens e graus.', geradores: G_SETORES },
+  f37: { nome: 'Tear dos Pictogramas', icone: '🧵', cor: '#c026d3', desc: 'Pictogramas: cada desenho vale uma quantidade.', geradores: G_PICTO },
+  f38: { nome: 'Oficina das Tabelas', icone: '📋', cor: '#0d9488', desc: 'Tabelas de frequência, faixas e o gráfico certo para cada caso.', geradores: G_FREQUENCIA },
+  f39: { nome: 'Balança da Média', icone: '⚖️', cor: '#7c3aed', desc: 'Média, moda e mediana lidas nos gráficos.', geradores: G_MEDIA_GRAF },
+  f40: { nome: 'Espelho dos Gráficos Enganosos', icone: '🪞', cor: '#475569', desc: 'Descubra quando um gráfico tenta enganar você.', geradores: G_ENGANOSOS },
+  f41: { nome: 'Ateliê do Orçamento', icone: '📒', cor: '#16a34a', desc: 'Monte o gráfico do orçamento da família.', geradores: G_ORC_GRAF },
+  f42: { nome: 'Pesquisa da Turma', icone: '🗳️', cor: '#db2777', desc: 'Pesquisa, amostra e gráficos de colunas duplas: 8º A × 8º B.', geradores: G_PESQUISA },
+  f43: { nome: 'Painel dos Investimentos', icone: '💹', cor: '#1e40af', desc: 'Juros simples, compostos, inflação e dívidas em gráficos.', geradores: G_INVEST },
+  f44: { nome: 'Desafio da Fábrica', icone: '🏭', cor: '#c98a00', desc: 'Um pouco de tudo do Mundo 4, no nível médio e difícil!', qtd: 8 },
+
+  // Mundo 5 — conclusão: avaliação final, questionário da pesquisa, revisões e formatura
+  f45: { nome: 'Prova do Farol', icone: '📝', cor: '#0f766e', desc: 'Avaliação final: 12 questões, uma de cada assunto que você estudou na trilha. Faça com calma e sem consultar!', avaliacao: true, qtd: 12 },
+  f46: { nome: 'Roda de Conversa', icone: '💬', cor: '#db2777', desc: 'Conte com as suas palavras o que você aprendeu e o que achou do jogo. Suas respostas ajudam a pesquisa da professora.', pesquisa: true },
+  f47: { nome: 'Mirante das Porcentagens', icone: '🔍', cor: '#ea580c', desc: 'Revisão: porcentagem, descontos e acréscimos.', geradores: [...G_PORCENTAGEM, ...G_DESCONTO, ...G_ACRESCIMO], semFacil: true },
+  f48: { nome: 'Cais dos Juros', icone: '⚓', cor: '#1d4ed8', desc: 'Revisão: juros simples e compostos, cartão de crédito e inflação.', geradores: [...G_JUROS, ...G_COMPOSTOS, ...G_CREDITO, ...G_INFLACAO], semFacil: true },
+  f49: { nome: 'Oficina do Planejamento', icone: '🧰', cor: '#16a34a', desc: 'Revisão: orçamento, metas, reserva e formas de pagamento.', geradores: [...G_PLANEJAMENTO, ...G_ORCAMENTO, ...G_RESERVA, ...G_PAGAMENTO], semFacil: true },
+  f50: { nome: 'Escudo do Consumidor', icone: '🛡️', cor: '#475569', desc: 'Revisão: consumo consciente, direitos do consumidor e golpes.', geradores: [...G_CONSUMO, ...G_DIREITOS, ...G_SEGURANCA, ...G_GOLPES2], semFacil: true, conceitual: true },
+  f51: { nome: 'Painel dos Dados', icone: '📊', cor: '#7c3aed', desc: 'Revisão: gráficos, tabelas, média e pesquisa.', geradores: [...G_GRAFICOS, ...G_COLUNAS, ...G_SETORES, ...G_LINHAS, ...G_PICTO, ...G_MEDIA], semFacil: true },
+  f52: { nome: 'Formatura', icone: '🎓', cor: '#c98a00', desc: 'O último desafio: tudo o que você aprendeu, do Mundo 1 ao 5!', qtd: 10 },
 };
 
 // Cada passo é uma fase sozinha ou um par [esquerda, direita] (bifurcação: o estudante escolhe o caminho).
@@ -66,6 +89,16 @@ const MUNDOS = [
     chamada: 'cartão de crédito, investimentos, golpes novos e os desafios mais difíceis!',
     decor: ['🌊', '🐬', '⛵', '🐢', '☀️', '🐠', '🌙', '⭐'],
     passos: ['f23', ['f24', 'f25'], 'f26', ['f27', 'f28'], ['f29', 'f30'], 'f31', 'f32', 'f33'] },
+  // O Mundo 4 abre para quem concluiu o Mundo 1 (abre: f9), não só para quem terminou o Mundo 3.
+  { n: 4, nome: 'Fábrica dos Gráficos', icone: '🏭', cor: '#1d4ed8', faixa: 'rgba(37, 99, 235, .09)', abre: 'f9',
+    chamada: 'gráficos de colunas, linhas, pizza e pictogramas. E agora VOCÊ monta os gráficos!',
+    decor: ['📊', '🧵', '📈', '🏭', '🍕', '📐', '🧶', '📉'],
+    passos: ['f34', ['f35', 'f36'], 'f37', ['f38', 'f39'], ['f40', 'f41'], 'f42', 'f43', 'f44'] },
+  // O Mundo 5 fica aberto para todos (aberto: true): a avaliação final e a pesquisa precisam alcançar a turma inteira.
+  { n: 5, nome: 'Farol da Formatura', icone: '🎓', cor: '#be185d', faixa: 'rgba(219, 39, 119, .08)', aberto: true,
+    chamada: 'a avaliação final, a roda de conversa sobre o que você aprendeu e a revisão de tudo para a formatura!',
+    decor: ['🎓', '📚', '💡', '🌟', '✏️', '🏅', '📝', '🎉'],
+    passos: ['f45', 'f46', ['f47', 'f48'], ['f49', 'f50'], 'f51', 'f52'] },
 ];
 
 /* Monta a lista de fases na ordem do mapa.
@@ -88,6 +121,8 @@ const FASES = [];
       });
       anterior = ids; linha++;
     });
+    if (m.abre) m.fases[0].requer = [m.abre];   // o caminho continua desenhado a partir do mundo anterior
+    if (m.aberto) m.fases[0].requer = [];
     const chefe = m.fases[m.fases.length - 1];
     chefe.requer = m.fases.filter(f => f !== chefe).map(f => f.id);
     chefe.modo = 'todos';
@@ -150,16 +185,18 @@ function escolherQuestoes(geradores, qtd, semFacil = false) {
 /* Desafio do mundo: questões médias e difíceis de cálculo das fases do mundo
    e 2 questões das fases de conceito (uma de cada fase, quando dá). */
 function gerarQuestoesDaFase(fase) {
+  if (fase.avaliacao) return gerarAvaliacao();
   if (!fase.final) return escolherQuestoes(fase.geradores, qtdQuestoes(fase), fase.semFacil);
   const qtd = qtdQuestoes(fase);
-  const doMundo = FASES.filter(f => f.mundo === fase.mundo && !f.final);
+  const doMundo = FASES.filter(f => f.mundo === fase.mundo && !f.final && f.geradores);
   const calculo = doMundo.filter(f => !f.conceitual).flatMap(f => f.geradores);
-  const fortes = R.shuffle(calculo.map(g => gerarDe(g, calculo)).filter(q => q.nivel !== 'facil')).slice(0, qtd - 2);
   const pools = R.shuffle(doMundo.filter(f => f.conceitual)).map(f => R.shuffle(f.geradores.map(g => gerarDe(g, f.geradores)).filter(q => q.nivel !== 'facil')));
   const conceito = pools.map(p => p.shift()).filter(Boolean);
   const resto = pools.flat();
   while (conceito.length < 2 && resto.length) conceito.push(resto.shift());
-  return R.shuffle([...fortes, ...conceito.slice(0, 2)]);
+  const conc = conceito.slice(0, 2);
+  const fortes = R.shuffle(calculo.map(g => gerarDe(g, calculo)).filter(q => q.nivel !== 'facil')).slice(0, qtd - conc.length);
+  return R.shuffle([...fortes, ...conc]);
 }
 
 /* Questão para pôr no lugar de "q": mesmo nível (vale os mesmos pontos) e mesmo grupo.
@@ -176,7 +213,10 @@ function questaoSubstituta(q, naProva, jaVistos) {
   for (const g of candidatos) {
     if (typeof g !== 'function') continue;
     const nova = gerarDe(g, grupo);
-    if (nova.nivel === q.nivel && !naTela.has(assinatura(nova))) return nova;
+    if (nova.nivel === q.nivel && nova.tipo === q.tipo && !naTela.has(assinatura(nova))) {
+      if (q.competencia) nova.competencia = q.competencia;   // avaliação final: a questão nova é do mesmo assunto
+      return nova;
+    }
   }
   return null;
 }

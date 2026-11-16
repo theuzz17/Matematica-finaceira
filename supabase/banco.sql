@@ -120,6 +120,8 @@ $$;
 
 -- Junta dois registros do mesmo estudante sem perder progresso:
 -- soma as tentativas sem repetir, une as conquistas e guarda o melhor de cada fase.
+-- Transações (diamantes gastos, baús, câmbio, protetor de ofensiva): juntam pelo id, sem repetir.
+-- Gráficos do Ateliê: vale a coleção do aparelho que salvou por último (assim apagar um gráfico funciona).
 create or replace function public.mesclar_dados(antigo jsonb, novo jsonb) returns jsonb
 language plpgsql immutable as $$
 declare
@@ -127,6 +129,9 @@ declare
   conq  jsonb;
   bonus jsonb;
   comp  jsonb;
+  trans jsonb;
+  graf  jsonb;
+  pesq  jsonb;
   fases jsonb := '{}'::jsonb;
   fa    jsonb;
   fb    jsonb;
@@ -180,6 +185,44 @@ begin
     order by x.c->>'item', x.c->>'data'
   ) as y;
 
+  -- Diamantes gastos, baús abertos, câmbio e protetores: um registro por id (nada se perde entre aparelhos).
+  select coalesce(jsonb_agg(y.t order by y.t->>'data'), '[]'::jsonb) into trans
+  from (
+    select distinct on (x.t->>'id') x.t
+    from (
+      select jsonb_array_elements(case when jsonb_typeof(antigo->'transacoes') = 'array' then antigo->'transacoes' else '[]'::jsonb end)
+      union all
+      select jsonb_array_elements(case when jsonb_typeof(novo->'transacoes') = 'array' then novo->'transacoes' else '[]'::jsonb end)
+    ) as x(t)
+    where jsonb_typeof(x.t) = 'object' and x.t->>'id' is not null
+    order by x.t->>'id', x.t->>'data'
+  ) as y;
+
+  -- Gráficos do Ateliê: a coleção que chegou agora (sem ids repetidos). Sem coleção nova, fica a antiga.
+  select coalesce(jsonb_agg(y.g order by y.g->>'data'), '[]'::jsonb) into graf
+  from (
+    select distinct on (x.g->>'id') x.g
+    from (
+      select jsonb_array_elements(case when jsonb_typeof(novo->'graficos') = 'array' then novo->'graficos' else '[]'::jsonb end)
+    ) as x(g)
+    where jsonb_typeof(x.g) = 'object' and x.g->>'id' is not null
+    order by x.g->>'id', x.g->>'data' desc
+  ) as y;
+  if jsonb_typeof(novo->'graficos') is distinct from 'array' then
+    graf := case when jsonb_typeof(antigo->'graficos') = 'array' then antigo->'graficos' else '[]'::jsonb end;
+  end if;
+
+  -- Roda de Conversa (questionário da pesquisa): um questionário já enviado nunca é trocado por um rascunho;
+  -- entre dois do mesmo tipo, vale o que foi atualizado por último.
+  pesq := case
+    when jsonb_typeof(novo->'pesquisa') is distinct from 'object' then antigo->'pesquisa'
+    when jsonb_typeof(antigo->'pesquisa') is distinct from 'object' then novo->'pesquisa'
+    when coalesce(antigo->'pesquisa'->>'enviadoEm', '') <> '' and coalesce(novo->'pesquisa'->>'enviadoEm', '') = '' then antigo->'pesquisa'
+    when coalesce(novo->'pesquisa'->>'enviadoEm', '') <> '' and coalesce(antigo->'pesquisa'->>'enviadoEm', '') = '' then novo->'pesquisa'
+    when coalesce(novo->'pesquisa'->>'atualizadoEm', '') >= coalesce(antigo->'pesquisa'->>'atualizadoEm', '') then novo->'pesquisa'
+    else antigo->'pesquisa'
+  end;
+
   fa := case when jsonb_typeof(antigo->'fases') = 'object' then antigo->'fases' else '{}'::jsonb end;
   fb := case when jsonb_typeof(novo->'fases')   = 'object' then novo->'fases'   else '{}'::jsonb end;
   for k in select jsonb_object_keys(fa) union select jsonb_object_keys(fb) loop
@@ -203,8 +246,11 @@ begin
     'conquistas', conq,
     'bonusXp', bonus,
     'compras', comp,
+    'transacoes', trans,
+    'graficos', graf,
     'fases', fases,
-    'maiorSequencia', greatest(coalesce((antigo->>'maiorSequencia')::numeric, 0), coalesce((novo->>'maiorSequencia')::numeric, 0)));
+    'maiorSequencia', greatest(coalesce((antigo->>'maiorSequencia')::numeric, 0), coalesce((novo->>'maiorSequencia')::numeric, 0)))
+    || case when pesq is null then '{}'::jsonb else jsonb_build_object('pesquisa', pesq) end;
 end $$;
 
 -- Registro completo que o site usa (sem a senha).
@@ -461,6 +507,12 @@ begin
       'fases', case when jsonb_typeof(a.dados->'fases') = 'object' then a.dados->'fases' else '{}'::jsonb end,
       'maiorSequencia', coalesce(a.dados->'maiorSequencia', '0'::jsonb),
       'bonusXp', case when jsonb_typeof(a.dados->'bonusXp') = 'array' then a.dados->'bonusXp' else '[]'::jsonb end,
+      -- Só os protetores de ofensiva (para a ofensiva dos colegas aparecer certa no ranking).
+      'transacoes', coalesce((
+        select jsonb_agg(jsonb_build_object('id', t->>'id', 'tipo', 'protetor', 'data', t->>'data'))
+        from jsonb_array_elements(case when jsonb_typeof(a.dados->'transacoes') = 'array' then a.dados->'transacoes' else '[]'::jsonb end) t
+        where t->>'tipo' = 'protetor'
+      ), '[]'::jsonb),
       'tentativas', coalesce((
         select jsonb_agg(jsonb_build_object('faseId', t->>'faseId', 'data', t->>'data', 'pontos', t->'pontos'))
         from jsonb_array_elements(case when jsonb_typeof(a.dados->'tentativas') = 'array' then a.dados->'tentativas' else '[]'::jsonb end) t

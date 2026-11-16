@@ -60,13 +60,15 @@ function abrirPerfil() {
       <p class="perfil-desde">Na trilha desde ${desde}</p>
       <p class="perfil-sync">${!Banco.ativo ? '📱 Progresso salvo neste aparelho' : Sync.pendente ? '📴 Progresso guardado no aparelho, aguardando internet para enviar' : '☁️ Progresso salvo no banco de dados'}</p>
       <div class="perfil-chips">
-        <button class="chip-liga" id="pf-liga">${escudoPatente(pat.n)}Patente ${pat.atual.nome}</button>
+        <button class="chip-liga" id="pf-liga">${escudoPatente(pat.n)}Patente ${pat.atual.nome} · T${TEMPORADA.n}</button>
+        ${TEMPORADAS.slice(0, -1).filter(t => xpTemporada(a, t) > 0).map(t => `<span class="chip-parceiro">🏅 Temporada ${t.n}: ${PATENTES[patenteNaTemporada(a, t)].nome}</span>`).join('')}
         <span class="chip-parceiro">${avatarSVG(p, 'chip', a.visual)}Parceiro: ${esc(p.apelido)}</span>
       </div>
       <div class="perfil-acoes">
         <button class="btn btn-secundario" id="pf-editar">✏️ Editar perfil</button>
         <button class="btn btn-secundario" id="pf-foto2">🐾 Trocar foto</button>
         <button class="btn btn-secundario pf-loja" id="pf-loja">🛍️ Vestir meu bichinho na lojinha</button>
+        <button class="btn btn-secundario pf-loja" id="pf-atelie">🎨 Meus gráficos no Ateliê (${graficosSalvos().length})</button>
       </div>
 
       <div class="cartao-nivel">
@@ -77,7 +79,7 @@ function abrirPerfil() {
 
       <h3 class="perfil-secao">Estatísticas</h3>
       <div class="grade-stats">
-        ${tileStat('🔥', of.dias, of.dias === 1 ? 'dia de ofensiva' : 'dias de ofensiva', of.hoje ? 'fogo' : 'apagado')}
+        ${tileStat('🔥', of.dias, of.dias === 1 ? 'dia de ofensiva' : 'dias de ofensiva', of.hoje ? `fogo ${nivelFogo(of.dias).classe}` : 'apagado')}
         ${tileStat('⚡', xp, 'XP total')}
         ${tileStat('⭐', totalEstrelas(a), 'estrelas')}
         ${tileStat('🗺️', fasesConcluidas(a), `de ${FASES.length} fases`)}
@@ -85,6 +87,8 @@ function abrirPerfil() {
         ${tileStat('🏆', of.recorde, 'recorde de ofensiva')}
         ${tileStat(ICONE_MOEDA, saldoMoedas(a), 'moedas', 'moedas')}
         ${tileStat('🎒', comprasDe(a).length, `de ${ITENS_LOJA.length} itens da loja`)}
+        ${tileStat('💎', saldoDiamantes(a), 'diamantes', 'diamantes')}
+        ${tileStat('🧊', of.estoque, of.estoque === 1 ? 'protetor de ofensiva' : 'protetores de ofensiva')}
       </div>
       ${of.hoje ? '' : `<p class="dica-ofensiva">${of.dias ? `🔥 Jogue uma fase hoje para não perder sua ofensiva de ${of.dias} ${of.dias === 1 ? 'dia' : 'dias'}!` : '🔥 Jogue uma fase hoje para começar uma ofensiva!'}</p>`}
 
@@ -103,7 +107,8 @@ function abrirPerfil() {
 
   $('#pf-foto').onclick = $('#pf-foto2').onclick = abrirTrocaFoto;
   $('#pf-editar').onclick = abrirEditarPerfil;
-  $('#pf-loja').onclick = abrirLoja;
+  $('#pf-loja').onclick = () => abrirLoja();
+  $('#pf-atelie').onclick = () => abrirAtelie();
   $('#pf-liga').onclick = () => { abaRanking = 'patente'; abrirRanking(); };
   $('#pf-conquistas').onclick = abrirConquistas;
   $('#pf-sair').onclick = sairDaConta;

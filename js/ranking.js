@@ -5,19 +5,31 @@
    inclusive depois de a professora importar backups.
    ========================================================= */
 
-/* Patentes: sobem na hora em que o estudante junta o XP total pedido e nunca descem. */
-const PATENTES = [
-  { nome: 'Bronze', xp: 0, cor: '#b8692e', cor2: '#f0b27a' },
-  { nome: 'Prata', xp: 100, cor: '#7b8aa0', cor2: '#dde3ea' },
-  { nome: 'Ouro', xp: 300, cor: '#d18e00', cor2: '#fde68a' },
-  { nome: 'Safira', xp: 600, cor: '#1d5fd1', cor2: '#93c0ff' },
-  { nome: 'Rubi', xp: 1000, cor: '#c81e4a', cor2: '#ff9bb3' },
-  { nome: 'Esmeralda', xp: 1500, cor: '#0d8f50', cor2: '#86efb8' },
-  { nome: 'Ametista', xp: 2100, cor: '#7c3aed', cor2: '#d4bcff' },
-  { nome: 'Pérola', xp: 2800, cor: '#b38f8a', cor2: '#fff4ef' },
-  { nome: 'Obsidiana', xp: 3600, cor: '#27272a', cor2: '#8a8a94' },
-  { nome: 'Diamante', xp: 4500, cor: '#0891b2', cor2: '#b9f6ff' },
+/* TEMPORADAS DE PATENTES
+   A patente conta só o XP ganho dentro da temporada: quando começa uma temporada nova,
+   todo mundo volta para o Bronze. O XP total, o nível, as moedas e tudo o mais continuam.
+   Cada temporada tem a sua escada de XP (a da Temporada 2 pede mais XP que a da 1).
+   Para abrir uma temporada nova, acrescente-a no fim da lista com a data de início. */
+const TEMPORADAS = [
+  { n: 1, inicio: '2000-01-01T00:00:00-03:00', escada: [0, 100, 300, 600, 1000, 1500, 2100, 2800, 3600, 4500, 5600, 7000, 8800] },
+  { n: 2, inicio: '2026-11-16T00:00:00-03:00', escada: [0, 250, 600, 1100, 1700, 2400, 3200, 4100, 5100, 6200, 7500, 9000, 11000] },
 ];
+const TEMPORADA = TEMPORADAS[TEMPORADAS.length - 1];
+const PATENTES = [
+  { nome: 'Bronze', cor: '#b8692e', cor2: '#f0b27a' },
+  { nome: 'Prata', cor: '#7b8aa0', cor2: '#dde3ea' },
+  { nome: 'Ouro', cor: '#d18e00', cor2: '#fde68a' },
+  { nome: 'Safira', cor: '#1d5fd1', cor2: '#93c0ff' },
+  { nome: 'Rubi', cor: '#c81e4a', cor2: '#ff9bb3' },
+  { nome: 'Esmeralda', cor: '#0d8f50', cor2: '#86efb8' },
+  { nome: 'Ametista', cor: '#7c3aed', cor2: '#d4bcff' },
+  { nome: 'Pérola', cor: '#b38f8a', cor2: '#fff4ef' },
+  { nome: 'Obsidiana', cor: '#27272a', cor2: '#8a8a94' },
+  { nome: 'Diamante', cor: '#0891b2', cor2: '#b9f6ff' },
+  { nome: 'Mestre', cor: '#9f1239', cor2: '#fda4af' },
+  { nome: 'Grão-Mestre', cor: '#3730a3', cor2: '#c7d2fe' },
+  { nome: 'Lendário', cor: '#a21caf', cor2: '#f5d0fe' },
+].map((p, i) => ({ ...p, xp: TEMPORADA.escada[i] }));
 const DIAS_CURTOS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 const CORES_MOLDURA = ['#14b8a6', '#3b82f6', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#eab308', '#22c55e', '#0f172a'];
 
@@ -51,17 +63,27 @@ function xpPorDia(a, inicio) {
 }
 
 // Ofensiva = dias seguidos com pelo menos uma fase jogada. Vale até o fim de hoje.
+// Protetor de ofensiva (comprado com diamantes): segura a ofensiva num dia em que o estudante
+// não jogou. É gasto sozinho no primeiro dia sem jogo depois da compra (o dia salvo não soma, só não apaga).
 function ofensiva(a) {
-  const dias = new Set(a.tentativas.map(t => chaveDia(new Date(t.data))));
-  const hoje = dias.has(chaveDia(new Date()));
-  let d = hoje ? new Date() : somarDias(new Date(), -1), n = 0;
-  while (dias.has(chaveDia(d))) { n++; d = somarDias(d, -1); }
-  let recorde = 0, atual = 0, anterior = null;
-  [...dias].sort().forEach(k => {
-    atual = anterior && chaveDia(somarDias(new Date(anterior + 'T12:00'), 1)) === k ? atual + 1 : 1;
-    recorde = Math.max(recorde, atual); anterior = k;
-  });
-  return { dias: n, hoje, recorde };
+  const dias = new Set((a.tentativas || []).map(t => chaveDia(new Date(t.data))));
+  const compras = (Array.isArray(a.transacoes) ? a.transacoes : []).filter(t => t && t.tipo === 'protetor' && t.data).map(t => chaveDia(new Date(t.data))).sort();
+  const hojeK = chaveDia(new Date());
+  let n = 0, recorde = 0, estoque = 0, ic = 0;
+  const protegidos = [];
+  if (dias.size) {
+    for (let d = new Date([...dias].sort()[0] + 'T12:00'); ; d = somarDias(d, 1)) {
+      const k = chaveDia(d);
+      while (ic < compras.length && compras[ic] <= k) { estoque++; ic++; }
+      if (dias.has(k)) { n++; recorde = Math.max(recorde, n); }
+      else if (k !== hojeK) {   // hoje ainda dá tempo de jogar
+        if (n > 0 && estoque > 0) { estoque--; protegidos.push(k); } else n = 0;
+      }
+      if (k >= hojeK) break;
+    }
+  }
+  estoque += compras.length - ic;
+  return { dias: n, hoje: dias.has(hojeK), recorde, protegidos, estoque };
 }
 
 // O nível cresce cada vez mais devagar: nível 2 com 60 XP, 3 com 240, 4 com 540...
@@ -71,17 +93,26 @@ function nivelDe(xp) {
   return { n, pct: (xp - base) / (prox - base) * 100, falta: prox - xp };
 }
 
-/* ---------------- PATENTES ---------------- */
-function patentePorXP(xp) {
+/* ---------------- PATENTES (por temporada) ---------------- */
+const fimTemporada = t => TEMPORADAS[t.n]?.inicio || null;
+function naTemporada(data, t = TEMPORADA) {
+  const ms = Date.parse(data), fim = fimTemporada(t);
+  return ms >= Date.parse(t.inicio) && (!fim || ms < Date.parse(fim));
+}
+const xpTemporada = (a, t = TEMPORADA) => ganhosXP(a).filter(g => naTemporada(g.data, t)).reduce((s, g) => s + g.pontos, 0);
+function patentePorXP(xp, escada = TEMPORADA.escada) {
   let n = 0;
-  PATENTES.forEach((p, i) => { if (xp >= p.xp) n = i; });
+  escada.forEach((v, i) => { if (xp >= v) n = i; });
   return n;
 }
-const patenteDe = a => patentePorXP(xpTotal(a));
+const patenteDe = a => patentePorXP(xpTemporada(a));
+// Patente com que o estudante terminou uma temporada antiga (pela escada daquela temporada).
+const patenteNaTemporada = (a, t) => patentePorXP(xpTemporada(a, t), t.escada);
+const dataCurta = iso => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 
-// Patente atual, a próxima e quanto falta para ela.
+// Patente atual, a próxima e quanto falta para ela (XP desta temporada).
 function infoPatente(a) {
-  const xp = xpTotal(a), n = patentePorXP(xp), atual = PATENTES[n], prox = PATENTES[n + 1] || null;
+  const xp = xpTemporada(a), n = patentePorXP(xp), atual = PATENTES[n], prox = PATENTES[n + 1] || null;
   return { xp, n, atual, prox, falta: prox ? prox.xp - xp : 0, pct: prox ? (xp - atual.xp) / (prox.xp - atual.xp) * 100 : 100 };
 }
 
@@ -122,7 +153,9 @@ function tempoRestante() {
 /* ---------------- TELA DO RANKING ----------------
    Patentes e Turma: só os colegas da mesma turma. Geral: todas as turmas juntas. */
 let abaRanking = 'patente';
-let periodoTurma = 'semana';   // aba Turma: 'semana' (XP desta semana) ou 'total' (desde o início)
+let periodoTurma = 'semana';     // aba Turma: 'semana', 'temporada' ou 'total' (desde o início)
+let periodoGeral = 'temporada';  // aba Geral: 'temporada' ou 'total'
+const xpDoPeriodo = (a, periodo) => (periodo === 'total' ? xpTotal(a) : periodo === 'temporada' ? xpTemporada(a) : xpDaSemana(a));
 const daMinhaTurma = a => chaveTurma(a.turma) === chaveTurma(aluno.turma);
 
 function abrirRanking() {
@@ -147,7 +180,10 @@ function renderRanking() {
     const b = e.target.closest('[data-aluno]'); if (b) abrirMiniPerfil(b.dataset.aluno);
     if (e.target.closest('#rk-escolher-turma')) abrirEscolhaTurma();
   };
-  el.onchange = e => { if (e.target.name === 'rk-periodo') { periodoTurma = e.target.value; renderRanking(); } };
+  el.onchange = e => {
+    if (e.target.name === 'rk-periodo') { periodoTurma = e.target.value; renderRanking(); }
+    if (e.target.name === 'rk-periodo-geral') { periodoGeral = e.target.value; renderRanking(); }
+  };
 }
 
 function centralizarFaixaLigas() {
@@ -195,11 +231,15 @@ const avisoSozinho = () => aguardandoAprovacao(aluno) ? '' : Banco.ativo
 
 function htmlPatente() {
   const info = infoPatente(aluno), P = info.atual, todos = alunosRanking().filter(daMinhaTurma);
-  const grupo = todos.filter(a => patenteDe(a) === info.n).map(a => ({ a, xp: xpTotal(a) })).sort(ordenarXP);
+  const grupo = todos.filter(a => patenteDe(a) === info.n).map(a => ({ a, xp: xpTemporada(a) })).sort(ordenarXP);
+  // Campeões das temporadas passadas, da minha turma.
+  const antigas = TEMPORADAS.slice(0, -1).map(t => ({ t, top: todos.map(a => ({ a, xp: xpTemporada(a, t) })).filter(g => g.xp > 0).sort(ordenarXP).slice(0, 3) })).filter(x => x.top.length);
+  const minhaAntiga = TEMPORADAS.slice(0, -1).filter(t => xpTemporada(aluno, t) > 0).map(t => `Temporada ${t.n}: ${PATENTES[patenteNaTemporada(aluno, t)].nome}`);
   const porPatente = PATENTES.map((_, i) => todos.filter(a => patenteDe(a) === i).length);
   const turma = turmaOficial(aluno.turma) ? `do ${esc(nomeTurma(aluno.turma))}` : 'da sua turma';
   return `
     <div class="faixa-ligas" id="faixa-ligas">${PATENTES.map((p, i) => `<div class="escudo-item ${i === info.n ? 'atual' : ''}" title="Patente ${p.nome}: ${p.xp} XP">${escudoPatente(i, i <= info.n)}</div>`).join('')}</div>
+    <p class="temporada-selo">🗓️ Temporada ${TEMPORADA.n} · começou em ${dataCurta(TEMPORADA.inicio)}${minhaAntiga.length ? ` · 🏅 ${minhaAntiga.join(' · ')}` : ''}</p>
     <div class="liga-titulo"><h2>Patente ${P.nome}</h2>
       ${info.prox
         ? `<p>Faltam <b>${info.falta} XP</b> para a Patente ${info.prox.nome}</p>
@@ -210,35 +250,50 @@ function htmlPatente() {
     <div class="rk-lista">${grupo.map((g, i) => linhaRanking(g.a, i + 1, g.xp)).join('')}</div>
     ${grupo.length >= 2 || aguardandoAprovacao(aluno) ? '' : todos.length < 2 ? avisoSozinho() : `<p class="aviso rk-aviso">🚀 Você é a única pessoa ${turma} na Patente ${P.nome} por enquanto. Veja a turma toda na aba Turma, e todas as turmas na aba Geral.</p>`}
     <details class="rk-regras" open><summary>Como funcionam as patentes?</summary>
-      <p class="rk-regras-texto">Cada acerto vale XP: 10 no fácil, 15 no médio e 20 no difícil. Repetir uma fase também soma. A patente sobe na hora em que você junta o XP e nunca desce. Ao lado de cada patente está quantas pessoas ${turma} estão nela.</p>
+      <p class="rk-regras-texto">Cada acerto vale XP: 10 no fácil, 15 no médio e 20 no difícil. Repetir uma fase também soma. A patente conta o XP da temporada: sobe na hora em que você junta o XP e não desce durante a temporada. Quando começa uma temporada nova, todo mundo recomeça do Bronze (seu XP total e seu nível continuam). Ao lado de cada patente está quantas pessoas ${turma} estão nela.</p>
       <ul class="escada-patentes">${PATENTES.map((p, i) => `
         <li class="${i === info.n ? 'atual' : i < info.n ? 'feita' : ''}">${escudoPatente(i, i <= info.n)}
           <b>${p.nome}</b><span>${p.xp} XP</span><small>${porPatente[i]} ${porPatente[i] === 1 ? 'pessoa' : 'pessoas'}</small></li>`).join('')}
-      </ul></details>`;
+      </ul></details>
+    ${antigas.map(x => `<details class="rk-regras"><summary>🏆 Campeões da Temporada ${x.t.n} (${turma})</summary>
+      <div class="rk-lista">${x.top.map((g, i) => linhaRankingAntiga(g.a, i + 1, g.xp, x.t)).join('')}</div></details>`).join('')}`;
 }
 
-// Ranking só da minha turma: XP desta semana (recomeça toda segunda) ou desde o início.
+function linhaRankingAntiga(a, pos, xp, t) {
+  const n = patenteNaTemporada(a, t);
+  return `<button class="rk-linha ${a.id === aluno.id ? 'eu' : ''}" data-aluno="${esc(a.id)}">
+    <span class="rk-pos">${['🥇', '🥈', '🥉'][pos - 1] || pos}</span>
+    <span class="rk-avatar">${avatarAluno(a, 'rk')}</span>
+    <span class="rk-nome"><b>${esc(nomePublico(a))}</b><small>Patente ${PATENTES[n].nome}</small></span>
+    <span class="rk-xp">${xp} XP</span></button>`;
+}
+
+// Ranking só da minha turma: XP desta semana (recomeça toda segunda), da temporada ou desde o início.
 function htmlTurma() {
   if (!turmaOficial(aluno.turma)) {
     return `<div class="rk-cabecalho"><h2>Qual é a sua turma?</h2><p>Escolha a sua turma para ver o ranking dos colegas.</p></div>
       <button class="btn btn-primario btn-grande rk-escolher" id="rk-escolher-turma">👥 Escolher minha turma</button>`;
   }
-  const semana = chaveSemana(new Date()), total = periodoTurma === 'total';
-  const lista = alunosRanking().filter(daMinhaTurma)
-    .map(a => ({ a, xp: total ? xpTotal(a) : xpDaSemana(a, semana) })).sort(ordenarXP);
-  return `<div class="rk-cabecalho"><h2>Turma ${esc(nomeTurma(aluno.turma))}</h2>
-      <p>${total ? 'XP total desde o início' : `XP ganho nesta semana · ⏳ ${tempoRestante()}`}</p></div>
-    <div class="segmentado rk-periodo" role="radiogroup" aria-label="Período do ranking">
-      <label><input type="radio" name="rk-periodo" value="semana" ${total ? '' : 'checked'}><span>📅 Esta semana</span></label>
-      <label><input type="radio" name="rk-periodo" value="total" ${total ? 'checked' : ''}><span>🏅 Desde o início</span></label>
+  const per = periodoTurma;
+  const lista = alunosRanking().filter(daMinhaTurma).map(a => ({ a, xp: xpDoPeriodo(a, per) })).sort(ordenarXP);
+  const sub = { semana: `XP ganho nesta semana · ⏳ ${tempoRestante()}`, temporada: `XP da Temporada ${TEMPORADA.n} (desde ${dataCurta(TEMPORADA.inicio)})`, total: 'XP total desde o início' }[per];
+  return `<div class="rk-cabecalho"><h2>Turma ${esc(nomeTurma(aluno.turma))}</h2><p>${sub}</p></div>
+    <div class="segmentado rk-periodo rk-periodo-3" role="radiogroup" aria-label="Período do ranking">
+      <label><input type="radio" name="rk-periodo" value="semana" ${per === 'semana' ? 'checked' : ''}><span>📅 Semana</span></label>
+      <label><input type="radio" name="rk-periodo" value="temporada" ${per === 'temporada' ? 'checked' : ''}><span>🗓️ Temporada</span></label>
+      <label><input type="radio" name="rk-periodo" value="total" ${per === 'total' ? 'checked' : ''}><span>🏅 Sempre</span></label>
     </div>
     ${classificacao(lista)}`;
 }
 
-// Ranking geral: todas as turmas juntas, pelo XP total.
+// Ranking geral: todas as turmas juntas, pelo XP da temporada ou desde o início.
 function htmlGeral() {
-  const lista = alunosRanking().map(a => ({ a, xp: xpTotal(a) })).sort(ordenarXP);
-  return `<div class="rk-cabecalho"><h2>Geral</h2><p>${TURMAS.map(tagTurma).join(' ')} juntas · XP total desde o início</p></div>
+  const per = periodoGeral, lista = alunosRanking().map(a => ({ a, xp: xpDoPeriodo(a, per) })).sort(ordenarXP);
+  return `<div class="rk-cabecalho"><h2>Geral</h2><p>${TURMAS.map(tagTurma).join(' ')} juntas · ${per === 'total' ? 'XP total desde o início' : `XP da Temporada ${TEMPORADA.n}`}</p></div>
+    <div class="segmentado rk-periodo" role="radiogroup" aria-label="Período do ranking geral">
+      <label><input type="radio" name="rk-periodo-geral" value="temporada" ${per === 'temporada' ? 'checked' : ''}><span>🗓️ Temporada ${TEMPORADA.n}</span></label>
+      <label><input type="radio" name="rk-periodo-geral" value="total" ${per === 'total' ? 'checked' : ''}><span>🏅 Desde o início</span></label>
+    </div>
     ${classificacao(lista, true)}`;
 }
 
@@ -252,7 +307,7 @@ function abrirMiniPerfil(id) {
     <div class="mini-liga">${escudoPatente(nivel)}<span>Patente ${PATENTES[nivel].nome}</span></div>
     <div class="grade-stats mini">
       ${tileStat('🔥', of.dias, of.dias === 1 ? 'dia de ofensiva' : 'dias de ofensiva', of.hoje ? 'fogo' : 'apagado')}
-      ${tileStat('⚡', xpTotal(a), 'XP total')}
+      ${tileStat('⚡', xpTemporada(a), `XP na Temporada ${TEMPORADA.n}`)}
       ${tileStat('🗺️', fasesConcluidas(a), `de ${FASES.length} fases`)}
       ${tileStat('🏅', a.conquistas.length, 'conquistas')}
     </div>

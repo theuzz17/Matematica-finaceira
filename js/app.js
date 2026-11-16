@@ -27,6 +27,18 @@ const CONQUISTAS = [
   { id: 'comprador', icone: '🛍️', nome: 'Primeira compra', desc: 'Comprou um item na lojinha.' },
   { id: 'estiloso', icone: '😎', nome: 'Estiloso', desc: 'Vestiu o bichinho com 4 itens ao mesmo tempo.' },
   { id: 'superheroi', icone: '🦸', nome: 'Super-herói', desc: 'Vestiu um kit de herói completo.' },
+  { id: 'mundo4', icone: '🏭', nome: 'Mundo 4 completo', desc: 'Concluiu todas as fases da Fábrica dos Gráficos.' },
+  { id: 'montador', icone: '🛠️', nome: 'Montador de gráficos', desc: 'Montou um gráfico certinho numa questão.' },
+  { id: 'artista', icone: '🎨', nome: 'Artista dos dados', desc: 'Salvou um gráfico no Ateliê de Gráficos.' },
+  { id: 'ofensiva7', icone: '🔥', nome: 'Semana de fogo', desc: 'Jogou 7 dias seguidos.' },
+  { id: 'ofensiva30', icone: '☄️', nome: 'Fogo que não apaga', desc: 'Jogou 30 dias seguidos.' },
+  { id: 'missoes', icone: '📅', nome: 'Missão cumprida', desc: 'Cumpriu as 3 missões de um dia.' },
+  { id: 'bau', icone: '🎁', nome: 'Caçador de tesouros', desc: 'Abriu o primeiro baú.' },
+  { id: 'cambio', icone: '💱', nome: 'Casa de câmbio', desc: 'Trocou diamantes por moedas.' },
+  { id: 'colecao30', icone: '🎒', nome: 'Colecionador de itens', desc: 'Juntou 30 itens da lojinha.' },
+  { id: 'avaliacao', icone: '📝', nome: 'Prova do Farol', desc: 'Fez a avaliação final do Mundo 5.' },
+  { id: 'voz', icone: '💬', nome: 'Minha voz conta', desc: 'Respondeu a Roda de Conversa até o fim.' },
+  { id: 'formatura', icone: '🎓', nome: 'Formado(a)!', desc: 'Concluiu o Mundo 5 e a Formatura.' },
 ];
 
 const PRODUTOS_META = [
@@ -91,7 +103,7 @@ const radiosTurma = (nome, marcada) => TURMAS.map(t => `
 
 function salvarAluno() { dados.alunos[aluno.id] = aluno; Store.salvar(dados); Sync.agendar(); }
 
-const TELAS_NAV = { 'tela-trilha': 'trilha', 'tela-loja': 'loja', 'tela-ranking': 'ranking', 'tela-perfil': 'perfil' };
+const TELAS_NAV = { 'tela-trilha': 'trilha', 'tela-atelie': 'trilha', 'tela-loja': 'loja', 'tela-ranking': 'ranking', 'tela-perfil': 'perfil' };
 function mostrar(tela) {
   document.querySelectorAll('.tela').forEach(t => t.classList.toggle('ativa', t.id === tela));
   const aba = TELAS_NAV[tela], nav = $('#nav-inferior');
@@ -253,14 +265,16 @@ function abrirTrilha(opcoes = {}) {
   $('#topo-avatar').style.setProperty('--moldura', molduraDe(aluno));
   $('#topo-nome').textContent = nomePublico(aluno).split(' ')[0];
   $('#topo-moedas').textContent = saldoMoedas(aluno);
-  $('#topo-pontos').textContent = totalPontos(aluno);
+  $('#topo-diamantes').textContent = saldoDiamantes(aluno);
   $('#topo-estrelas').textContent = totalEstrelas(aluno);
-  const of = ofensiva(aluno);
+  const of = ofensiva(aluno), fogo = $('#topo-ofensiva-wrap');
   $('#topo-ofensiva').textContent = of.dias;
-  $('#topo-ofensiva-wrap').classList.toggle('acesa', of.hoje);
-  $('#topo-ofensiva-wrap').title = of.hoje ? `Ofensiva de ${of.dias} dia(s)! Você já jogou hoje.` : 'Ofensiva: jogue uma fase hoje para manter o fogo aceso.';
+  fogo.className = `stat ofensiva ${nivelFogo(of.dias).classe} ${of.hoje ? 'acesa' : ''}`;
+  fogo.title = of.hoje ? `Ofensiva de ${of.dias} dia(s)! Você já jogou hoje.` : 'Ofensiva: jogue uma fase hoje para manter o fogo aceso.';
+  $('#subtitulo-trilha').textContent = `${MUNDOS.length} mundos · ${FASES.length} fases · nas bifurcações 🔀 você escolhe o caminho`;
   desenharTrilha();
   desenharMetaResumo();
+  desenharCartoesTrilha();
   mostrar('tela-trilha');
   // Comemorações pendentes: mundo concluído ou patente nova (inclui quem chegou lá antes desta versão).
   setTimeout(verificarComemoracoes, 450);
@@ -278,17 +292,48 @@ function mundoParaCelebrar() {
   const m = [...MUNDOS].reverse().find(x => faseConcluida(aluno, chefeDoMundo(x).id) && !vistos.includes(x.n));
   return m ? m.n : 0;
 }
-const patenteVista = () => (Number.isInteger(aluno.patenteVista) ? aluno.patenteVista : 0);
+// Patente já comemorada nesta temporada (a Temporada 1 usava aluno.patenteVista).
+const patenteVista = () => {
+  const v = aluno.patentesVistas;
+  if (v && typeof v === 'object' && Number.isInteger(v[TEMPORADA.n])) return v[TEMPORADA.n];
+  return TEMPORADA.n === 1 && Number.isInteger(aluno.patenteVista) ? aluno.patenteVista : 0;
+};
+// Temporada nova: quem já jogava vê uma comemoração uma vez (quem é novo só marca como vista).
+const temporadaParaCelebrar = () => (aluno.temporadaVista || 1) < TEMPORADA.n;
 const patenteParaCelebrar = () => (patenteDe(aluno) > patenteVista() ? patenteDe(aluno) : 0);
 
 let comemoracaoAberta = false, timerCelebracao = null;
 function verificarComemoracoes() {
   if (!aluno || comemoracaoAberta) return;
+  conferirConquistasExtras();
   const mundo = mundoParaCelebrar();
   if (mundo) { celebrarMundo(mundo); return; }
+  if (temporadaParaCelebrar()) {
+    const anterior = TEMPORADAS[TEMPORADA.n - 2];
+    if (anterior && xpTemporada(aluno, anterior) > 0) { celebrarTemporada(anterior); return; }
+    aluno.temporadaVista = TEMPORADA.n; salvarAluno();
+  }
   const patente = patenteParaCelebrar();
   if (patente) { celebrarPatente(patente); return; }
+  const metas = metasParaCelebrar();
+  if (metas.length) { celebrarOfensiva(metas); return; }
+  if (novidadesPendentes() && $('#tela-trilha').classList.contains('ativa') && !$('#modal').classList.contains('aberto')) { abrirNovidades(); return; }
   pedirTurmaSePrecisar();
+}
+
+// Cartões do alto da trilha: missões do dia, Ateliê de Gráficos e novidades.
+function desenharCartoesTrilha() {
+  const pesq = pesquisaDe(aluno), fezProva = faseConcluida(aluno, FASE_AVALIACAO), fezRoda = faseConcluida(aluno, FASE_PESQUISA);
+  const cartaoMundo5 = fezProva && fezRoda ? '' : `<button class="meta-card mundo5-card" id="btn-mundo5"><span class="meta-emoji">🎓</span>
+      <span class="meta-info"><b>${fezProva ? 'Roda de Conversa' : 'Mundo 5: Prova do Farol'}</b><small>${fezProva ? (pesq?.participa ? 'Continue de onde parou: conte o que você aprendeu' : 'Conte o que você aprendeu e o que achou do jogo') : 'A avaliação final de tudo o que você aprendeu'}</small></span><span class="meta-pct">›</span></button>`;
+  $('#cartoes-trilha').innerHTML = `${cartaoMundo5}${cartaoMissoes()}
+    <button class="meta-card atelie-card" id="btn-atelie"><span class="meta-emoji">🎨</span>
+      <span class="meta-info"><b>Ateliê de Gráficos</b><small>Monte gráficos com os seus próprios dados</small></span><span class="meta-pct">›</span></button>
+    <button class="btn btn-texto btn-novidades" id="btn-novidades">🆕 Ver as novidades</button>`;
+  $('#btn-missoes').onclick = abrirMissoes;
+  if ($('#btn-mundo5')) $('#btn-mundo5').onclick = () => abrirDetalheFase(FASES.findIndex(f => f.id === (fezProva ? FASE_PESQUISA : FASE_AVALIACAO)));
+  $('#btn-atelie').onclick = () => abrirAtelie();
+  $('#btn-novidades').onclick = abrirNovidades;
 }
 
 /* ---------------- TURMA DE CONTA ANTIGA ----------------
@@ -369,9 +414,15 @@ function abrirComemoracao({ cor, sub, palco, titulo, nome, texto, botao, aoIr })
 }
 
 function celebrarMundo(n) {
-  const feito = MUNDOS[n - 1], novo = MUNDOS[n];
-  aluno.mundosVistos = [...new Set([...mundosVistos(), ...MUNDOS.filter(m => m.n <= n).map(m => m.n)])];
+  const feito = MUNDOS[n - 1];
+  // Mundos que este desafio abriu (o Mundo 1 abre o 2 e o 4). Se não abriu nenhum, o próximo que falta.
+  const abertos = MUNDOS.filter(m => m.fases[0].requer.includes(chefeDoMundo(feito).id));
+  const proximo = MUNDOS.find(m => m !== feito && !mundoCompleto(aluno, m) && liberadaPara(aluno, m.fases[0]));
+  const novo = abertos[0] || proximo || null, abriu = !!abertos[0];
+  // Só marca como vistos os mundos já completos (quem completou vários antes desta versão vê só uma comemoração).
+  aluno.mundosVistos = [...new Set([...mundosVistos(), ...MUNDOS.filter(m => m.n <= n && faseConcluida(aluno, chefeDoMundo(m).id)).map(m => m.n)])];
   salvarAluno();
+  const extra = abertos[1] ? ` E o Mundo ${abertos[1].n} (${esc(abertos[1].nome)}) também abriu!` : '';
   abrirComemoracao({
     cor: (novo || feito).cor,
     sub: `${feito.icone} Mundo ${feito.n} completo!`,
@@ -382,9 +433,9 @@ function celebrarMundo(n) {
         <circle cx="50" cy="76" r="7.5" fill="#78350f"/><rect x="46.5" y="78" width="7" height="17" rx="3.5" fill="#78350f"/>
       </svg>
       <span class="cel-mundo-icone">${novo ? novo.icone : '👑'}</span>`,
-    titulo: novo ? 'Novo mundo desbloqueado!' : 'Trilha completa!',
+    titulo: !novo ? 'Trilha completa!' : abriu ? 'Novo mundo desbloqueado!' : 'Próximo mundo!',
     nome: novo ? `Mundo ${novo.n}: ${esc(novo.nome)}` : 'Você é uma lenda do dinheiro!',
-    texto: novo ? `${novo.fases.length} fases novas esperam por você: ${esc(novo.chamada)}` : 'Você concluiu os 3 mundos! Agora tente ganhar 3 estrelas em todas as fases.',
+    texto: novo ? `${abriu ? `${novo.fases.length} fases novas esperam por você` : 'Continue a trilha'}: ${esc(novo.chamada)}${extra}` : `Você concluiu os ${MUNDOS.length} mundos! Agora tente ganhar 3 estrelas em todas as fases.`,
     botao: novo ? `Ir para o Mundo ${novo.n} 🚀` : 'Ver minha trilha 🗺️',
     aoIr: () => abrirTrilha({ focoMundo: novo ? novo.n : feito.n }),
   });
@@ -392,7 +443,7 @@ function celebrarMundo(n) {
 
 function celebrarPatente(n) {
   const antes = patenteVista(), info = infoPatente(aluno), P = PATENTES[n];
-  aluno.patenteVista = n;
+  aluno.patentesVistas = { ...(aluno.patentesVistas && typeof aluno.patentesVistas === 'object' ? aluno.patentesVistas : {}), [TEMPORADA.n]: n };
   salvarAluno();
   abrirComemoracao({
     cor: P.cor,
@@ -403,6 +454,22 @@ function celebrarPatente(n) {
     texto: info.prox
       ? `Você já tem ${info.xp} XP. Faltam ${info.falta} XP para a Patente ${info.prox.nome}. Continue jogando!`
       : `Você tem ${info.xp} XP e chegou à patente mais alta do jogo! 💎`,
+    botao: 'Ver as patentes 🛡️',
+    aoIr: () => { abaRanking = 'patente'; abrirRanking(); },
+  });
+}
+
+function celebrarTemporada(anterior) {
+  const n = patenteNaTemporada(aluno, anterior), xp = xpTemporada(aluno, anterior);
+  aluno.temporadaVista = TEMPORADA.n;
+  salvarAluno();
+  abrirComemoracao({
+    cor: '#4338ca',
+    sub: `🗓️ Temporada ${TEMPORADA.n} começou!`,
+    palco: `<span class="pat-velha">${escudoPatente(n)}</span><span class="pat-nova">${escudoPatente(0)}</span>`,
+    titulo: 'Patentes recomeçaram!',
+    nome: `Temporada ${anterior.n}: ${PATENTES[n].nome} 🏅`,
+    texto: `Você terminou a Temporada ${anterior.n} na Patente ${PATENTES[n].nome}, com ${xp} XP. Agora todo mundo volta para o Bronze e as patentes pedem mais XP (Prata com ${PATENTES[1].xp}). Seu XP total e seu nível continuam. Bora subir de novo!`,
     botao: 'Ver as patentes 🛡️',
     aoIr: () => { abaRanking = 'patente'; abrirRanking(); },
   });
@@ -456,7 +523,7 @@ function desenharTrilha() {
     banners += `<div class="mundo-banner ${st.bloqueado ? 'bloqueado' : ''}" id="mundo-${m.n}" style="top:${topo + 22}px;--cor:${m.cor}">
       <span class="mb-icone" aria-hidden="true">${st.bloqueado ? '🔒' : m.icone}</span>
       <span class="mb-texto"><small>Mundo ${m.n}</small><b>${esc(m.nome)}</b>
-        <span class="mb-prog">${st.bloqueado && anterior ? `Conclua o ${esc(chefeDoMundo(anterior).nome)} para entrar` : `${st.feitas}/${m.fases.length} fases · ⭐ ${st.estrelas}/${m.fases.length * 3}`}</span>
+        <span class="mb-prog">${st.bloqueado && anterior ? `Conclua o ${esc(FASE_POR_ID[m.fases[0].requer[0]].nome)} para entrar` : `${st.feitas}/${m.fases.length} fases · ⭐ ${st.estrelas}/${m.fases.length * 3}`}</span>
         <span class="barra"><i style="width:${st.feitas / m.fases.length * 100}%"></i></span></span>
       ${st.feitas === m.fases.length ? '<span class="mb-ok" aria-label="Mundo completo">✅</span>' : ''}</div>`;
     y = fim;
@@ -504,12 +571,15 @@ function desenharTrilha() {
 
 function abrirDetalheFase(i) {
   const f = FASES[i];
+  if (f.pesquisa) { abrirDetalhePesquisa(i); return; }
+  if (f.avaliacao) { abrirDetalheAvaliacao(i); return; }
   const prog = aluno.fases[f.id];
   const qtd = qtdQuestoes(f);
   const m = MUNDOS[f.mundo - 1];
   const extra = f.final ? `<li>🏆 Desafio do Mundo ${f.mundo}: vale moedas em dobro!</li>`
     : f.lado !== 'c' ? '<li>🔀 Caminho à sua escolha: o outro lado pode ser feito depois</li>' : '';
-  const tipos = f.final ? FASES.filter(g => g.mundo === f.mundo && !g.final).reduce((s, g) => s + g.geradores.length, 0) : f.geradores.length;
+  const tipos = f.final ? FASES.filter(g => g.mundo === f.mundo && !g.final).reduce((s, g) => s + (g.geradores || []).length, 0) : f.geradores.length;
+  const monta = f.mundo === 4 ? '<li>🛠️ Tem questões em que você MONTA o gráfico: arraste as colunas, os pontos ou as fatias</li>' : '';
   abrirModal(`
     <div class="detalhe-fase" style="--cor:${f.cor}">
       <div class="detalhe-icone">${f.icone}</div>
@@ -518,6 +588,7 @@ function abrirDetalheFase(i) {
       <p>${esc(f.desc)}</p>
       <ul class="regras">
         <li>📝 ${qtd} questões sorteadas entre ${tipos} tipos diferentes${f.semFacil ? ' (só médias e difíceis)' : ''}</li>
+        ${monta}
         <li>⭐ Acerte ${qtd - 2} ou mais para avançar</li>
         <li>${ICONE_MOEDA} ${premioPrevisto(f, prog)}</li>
         ${extra}
@@ -531,9 +602,51 @@ function abrirDetalheFase(i) {
   $('#btn-comecar').onclick = () => { fecharModal(); iniciarQuiz(i); };
 }
 
+// Prova do Farol: a avaliação final do Mundo 5.
+function abrirDetalheAvaliacao(i) {
+  const f = FASES[i], prog = aluno.fases[f.id], m = MUNDOS[f.mundo - 1];
+  abrirModal(`<div class="detalhe-fase" style="--cor:${f.cor}">
+    <div class="detalhe-icone">${f.icone}</div>
+    <p class="detalhe-mundo">${m.icone} Mundo ${m.n} · ${esc(m.nome)}</p>
+    <h2>Fase ${i + 1}: ${esc(f.nome)}</h2>
+    <p>${esc(f.desc)}</p>
+    <ul class="regras">
+      <li>📝 ${qtdQuestoes(f)} questões, uma de cada assunto: ${COMPETENCIAS.map(c => c.nome.toLowerCase()).join(', ')}</li>
+      <li>🎯 Mostra o quanto você aprendeu na trilha. ${prog ? 'Para a pesquisa da professora vale a sua <b>primeira</b> tentativa; as próximas são treino.' : '<b>Esta primeira tentativa é a que vale para a pesquisa da professora.</b>'}</li>
+      <li>✅ Terminar a prova já libera o próximo passo; as estrelas dependem dos acertos</li>
+      <li>🙈 Sem consultar nada: se você sair da tela, a questão muda</li>
+    </ul>
+    ${prog ? `<p class="recorde">Seu recorde: <b>${prog.melhorAcertos}/${qtdQuestoes(f)}</b> · ${'★'.repeat(prog.estrelas)}${'☆'.repeat(3 - prog.estrelas)}</p>` : ''}
+    <button class="btn btn-primario btn-grande" id="btn-comecar">${prog ? 'Fazer de novo (treino)' : 'Começar a prova'}</button>
+    <button class="btn btn-texto" onclick="fecharModal()">Voltar</button></div>`);
+  $('#btn-comecar').onclick = () => { fecharModal(); iniciarQuiz(i); };
+}
+
+// Roda de Conversa: o questionário da pesquisa.
+function abrirDetalhePesquisa(i) {
+  const f = FASES[i], p = pesquisaDe(aluno), m = MUNDOS[f.mundo - 1];
+  const estado = p?.enviadoEm ? '✅ Você já respondeu. Obrigado!' : p?.participa === false ? '🙂 Você escolheu não participar.' : p?.participa ? '✏️ Você começou a responder. Continue de onde parou!' : '';
+  abrirModal(`<div class="detalhe-fase" style="--cor:${f.cor}">
+    <div class="detalhe-icone">${f.icone}</div>
+    <p class="detalhe-mundo">${m.icone} Mundo ${m.n} · ${esc(m.nome)}</p>
+    <h2>Fase ${i + 1}: ${esc(f.nome)}</h2>
+    <p>${esc(f.desc)}</p>
+    <ul class="regras">
+      <li>💬 Não é prova: não tem certo nem errado, vale a sua opinião</li>
+      <li>⏱️ Uns 10 minutos, com perguntas de marcar e algumas para escrever</li>
+      <li>🔒 Só a professora e a pesquisadora veem; no trabalho seu nome não aparece</li>
+      <li>💎 Concluir a Roda de Conversa vale +${PREMIO_PESQUISA} diamantes</li>
+    </ul>
+    ${estado ? `<p class="recorde">${estado}</p>` : ''}
+    <button class="btn btn-primario btn-grande" id="btn-comecar">${p?.enviadoEm || p?.participa === false ? 'Abrir' : p?.participa ? 'Continuar' : 'Começar'}</button>
+    <button class="btn btn-texto" onclick="fecharModal()">Voltar</button></div>`);
+  $('#btn-comecar').onclick = () => { fecharModal(); abrirPesquisa(); };
+}
+
 /* ---------------- QUIZ ---------------- */
 function iniciarQuiz(i) {
   const fase = FASES[i];
+  if (fase.pesquisa) { abrirPesquisa(); return; }
   const questoes = gerarQuestoesDaFase(fase);
   // "vistos": tipos de questão que já apareceram nesta tentativa (para a troca não repetir).
   quiz = { i, fase, questoes, vistos: new Set(questoes.map(q => q.gerador)), atual: 0, acertos: 0, pontos: 0, sequencia: 0, maiorSeq: 0, respostas: [] };
@@ -557,10 +670,17 @@ function mostrarQuestao() {
   $('#quiz-texto').innerHTML = esc(q.texto).replace(/\n/g, '<br>');
   $('#quiz-visual').innerHTML = q.visual || '';
   $('#quiz-visual').hidden = !q.visual;
-  const letras = ['A', 'B', 'C', 'D'];
-  $('#quiz-opcoes').innerHTML = q.opcoes.map((o, k) =>
-    `<button class="opcao" data-k="${k}"><span class="letra">${letras[k]}</span><span>${esc(o)}</span></button>`).join('');
-  $('#quiz-opcoes').onclick = e => { const b = e.target.closest('.opcao'); if (b && !b.disabled) responder(+b.dataset.k); };
+  quiz.montagem = null;
+  if (q.tipo === 'montar') {
+    // Questão de montar gráfico: o estudante arrasta as colunas, os pontos ou as fatias e confere.
+    $('#quiz-opcoes').onclick = null;
+    quiz.montagem = Montagem.criar($('#quiz-opcoes'), q.montar, { aoConferir: responderMontagem });
+  } else {
+    const letras = ['A', 'B', 'C', 'D'];
+    $('#quiz-opcoes').innerHTML = q.opcoes.map((o, k) =>
+      `<button class="opcao" data-k="${k}"><span class="letra">${letras[k]}</span><span>${esc(o)}</span></button>`).join('');
+    $('#quiz-opcoes').onclick = e => { const b = e.target.closest('.opcao'); if (b && !b.disabled) responder(+b.dataset.k); };
+  }
   $('#quiz-feedback').className = 'feedback';
   $('#quiz-feedback').innerHTML = '';
 }
@@ -582,17 +702,32 @@ function trocarQuestaoAtual() {
 function responder(k) {
   if (Protecao.cobrindo()) return;   // questão escondida: não dá para responder
   const q = quiz.questoes[quiz.atual];
+  if (q.tipo === 'montar' || $('#quiz-feedback').classList.contains('aberto')) return;
   const acertou = k === q.correta;
-  acertou ? Som.acerto() : Som.erro();
   document.querySelectorAll('.opcao').forEach((b, idx) => {
     b.disabled = true;
     if (idx === q.correta) b.classList.add('certa');
     else if (idx === k) b.classList.add('errada');
   });
+  concluirResposta(q, acertou, q.opcoes[k], q.opcoes[q.correta]);
+}
+
+// Conferiu o gráfico montado: vale se todos os valores estão certos.
+function responderMontagem(vals) {
+  if (Protecao.cobrindo() || !quiz || $('#quiz-feedback').classList.contains('aberto')) return;
+  const q = quiz.questoes[quiz.atual], s = q.montar;
+  const acertou = vals.every((v, k) => Math.abs(v - s.alvo[k]) < 1e-9);
+  quiz.montagem?.corrigir(s.alvo);
+  concluirResposta(q, acertou, textoValores(s, vals), textoValores(s, s.alvo));
+}
+
+function concluirResposta(q, acertou, resposta, correta) {
+  acertou ? Som.acerto() : Som.erro();
   const pts = acertou ? PONTOS_NIVEL[q.nivel] : 0;
   if (acertou) { quiz.acertos++; quiz.pontos += pts; quiz.sequencia++; quiz.maiorSeq = Math.max(quiz.maiorSeq, quiz.sequencia); }
   else quiz.sequencia = 0;
-  quiz.respostas.push({ tema: q.tema, nivel: q.nivel, acertou, enunciado: q.texto, resposta: q.opcoes[k], correta: q.opcoes[q.correta], visual: q.visual || '' });
+  const monta = q.tipo === 'montar';
+  quiz.respostas.push({ tema: q.tema, nivel: q.nivel, acertou, enunciado: q.texto, resposta, correta, visual: monta ? q.gabarito : (q.visual || ''), ...(monta ? { tipo: 'montar' } : {}), ...(q.competencia ? { competencia: q.competencia } : {}) });
 
   $('#quiz-fala').textContent = acertou ? R.pick(ELOGIOS) : R.pick(CONSOLOS);
   $('#quiz-sequencia').textContent = quiz.sequencia >= 2 ? `🔥 ${quiz.sequencia}` : '';
@@ -600,7 +735,7 @@ function responder(k) {
   const fb = $('#quiz-feedback');
   fb.className = 'feedback aberto ' + (acertou ? 'ok' : 'erro');
   fb.innerHTML = `
-    <div class="fb-titulo">${acertou ? `✅ Correto! +${pts} pts` : `❌ Resposta certa: ${esc(q.opcoes[q.correta])}`}</div>
+    <div class="fb-titulo">${acertou ? `✅ Correto! +${pts} pts` : monta ? '❌ Ainda não. Os valores certos estão marcados no gráfico e nas linhas em vermelho.' : `❌ Resposta certa: ${esc(correta)}`}</div>
     <p class="fb-explicacao">💡 ${esc(q.explicacao)}</p>
     <button class="btn btn-primario btn-grande" id="btn-continuar">${ultima ? 'Ver resultado' : 'Continuar'}</button>`;
   $('#btn-continuar').onclick = () => {
@@ -621,9 +756,10 @@ function calcularEstrelas(acertos, total) {
 function finalizarQuiz() {
   const { fase, acertos, pontos, questoes, i } = quiz;
   const total = questoes.length;
-  const estrelas = calcularEstrelas(acertos, total);
+  const estrelas = fase.avaliacao ? estrelasAvaliacao(acertos, total) : calcularEstrelas(acertos, total);
   const anterior = aluno.fases[fase.id] || { melhorPontos: 0, melhorAcertos: 0, estrelas: 0, tentativas: 0 };
   const recorde = pontos > anterior.melhorPontos;
+  const diamAntes = calcularDiamantes(aluno).ganho, missAntes = statusMissoes(aluno), ofAntes = ofensiva(aluno);
   aluno.fases[fase.id] = {
     melhorPontos: Math.max(anterior.melhorPontos, pontos),
     melhorAcertos: Math.max(anterior.melhorAcertos, acertos),
@@ -631,7 +767,11 @@ function finalizarQuiz() {
     tentativas: anterior.tentativas + 1,
   };
   aluno.maiorSequencia = Math.max(aluno.maiorSequencia || 0, quiz.maiorSeq);
-  const tentativa = { faseId: fase.id, fase: fase.nome, data: new Date().toISOString(), acertos, total, pontos, estrelas, respostas: quiz.respostas.map(({ visual, ...r }) => r) };
+  const tentativa = { faseId: fase.id, fase: fase.nome, data: new Date().toISOString(), acertos, total, pontos, estrelas, respostas: quiz.respostas.map(({ visual, ...r }) => r), ...(fase.avaliacao ? { avaliacao: true } : {}) };
+  // Avaliação final: resultado por assunto (a primeira tentativa é a que vale para a pesquisa).
+  const blocoAvaliacao = fase.avaliacao ? `<div class="res-aval"><h3>📝 Seu resultado por assunto</h3>
+    <ul>${quiz.respostas.map(r => `<li class="${r.acertou ? 'ok' : 'erro'}">${r.acertou ? '✅' : '❌'} ${esc(COMPETENCIA_POR_ID[r.competencia]?.nome || r.tema)}</li>`).join('')}</ul>
+    <p class="dica">${anterior.tentativas ? 'Para a pesquisa vale a sua primeira tentativa. Esta foi treino!' : 'Esta foi a sua primeira tentativa: é ela que vale para a pesquisa da professora. Obrigado!'}</p></div>` : '';
   aluno.tentativas.push(tentativa);
   const extrato = calcularMoedas(aluno);
   const moedas = extrato.detalhes.get(tentativa) || { moedas: 0, partes: [] };
@@ -645,6 +785,19 @@ function finalizarQuiz() {
 
   const novas = verificarConquistas(estrelas, acertos, total, fase, extrato.saldo);
   salvarAluno();
+  const diamGanhos = calcularDiamantes(aluno).ganho - diamAntes, ofDepois = ofensiva(aluno);
+  const missNovas = statusMissoes(aluno).lista.filter((m, k) => m.ok && !missAntes.lista[k].ok);
+  const prox = proximaMeta(aluno);
+  const blocoDiamantes = diamGanhos > 0 || missNovas.length || (!ofAntes.hoje && ofDepois.hoje) ? `
+    <div class="res-diamantes">
+      ${diamGanhos > 0 ? `<div class="rm-topo">💎<b>+${diamGanhos}</b><span>diamantes</span></div>` : ''}
+      <ul>
+        ${pontos > anterior.melhorPontos ? `<li><span>Recorde novo na fase</span><b>+${pontos - anterior.melhorPontos} 💎</b></li>` : ''}
+        ${missNovas.map(m => `<li><span>${m.icone} Missão: ${esc(m.texto)}</span><b>+${m.premio} 💎</b></li>`).join('')}
+        ${missNovas.length && statusMissoes(aluno).todas ? `<li><span>🏆 Bônus das 3 missões</span><b>+${BONUS_MISSOES} 💎</b></li>` : ''}
+        ${!ofAntes.hoje && ofDepois.hoje ? `<li class="res-of"><span>🔥 Ofensiva: ${ofDepois.dias} ${ofDepois.dias === 1 ? 'dia' : 'dias'} seguidos${prox ? ` · meta de ${prox.dias} dias: faltam ${prox.dias - ofDepois.recorde}` : ''}</span></li>` : ''}
+      </ul>
+    </div>` : '';
 
   const proximas = estrelas > 0 ? proximasFases(fase) : [];
   const p = personagem();
@@ -659,7 +812,7 @@ function finalizarQuiz() {
     </div>` : '';
   $('#resultado-conteudo').innerHTML = `
     <div class="res-personagem ${estrelas ? 'pula' : ''}">${avatarSVG(p, 'resultado', aluno.visual)}</div>
-    <h2>${estrelas === 3 ? 'Perfeito!' : estrelas > 0 ? 'Fase concluída!' : 'Quase lá!'}</h2>
+    <h2>${fase.avaliacao ? 'Avaliação concluída!' : estrelas === 3 ? 'Perfeito!' : estrelas > 0 ? 'Fase concluída!' : 'Quase lá!'}</h2>
     <div class="res-estrelas">${[1, 2, 3].map(n => `<span class="${n <= estrelas ? 'on' : ''}" style="animation-delay:${n * 0.25}s">★</span>`).join('')}</div>
     <div class="res-numeros">
       <div><b>${acertos}/${total}</b><small>acertos</small></div>
@@ -668,9 +821,11 @@ function finalizarQuiz() {
     </div>
     <button class="res-liga" id="res-liga">${escudoPatente(pat.n)}<span><b>+${pontos} XP</b> · Patente ${pat.atual.nome}${pat.prox ? ` · faltam ${pat.falta} XP para ${pat.prox.nome}` : ''}</span></button>
     ${recorde && anterior.tentativas > 0 ? '<p class="recorde">🎉 Novo recorde nesta fase!</p>' : ''}
+    ${blocoAvaliacao}
     ${estrelas === 0 ? `<p>Você precisa de ${total - 2} acertos para avançar e ganhar moedas. As questões serão novas na próxima tentativa!</p>` : ''}
     ${mundoNovo ? `<div class="res-mundo">${seguinte ? `🎉 Você abriu o <b>Mundo ${seguinte.n}: ${esc(seguinte.nome)}</b> ${seguinte.icone}` : '🏁 Você completou a trilha inteira! Que orgulho!'}</div>` : ''}
     ${blocoMoedas}
+    ${blocoDiamantes}
     ${msgMeta}
     ${novas.length ? `<div class="novas-conquistas"><h3>Conquistas desbloqueadas</h3>${novas.map(c => `<div class="conquista on"><span>${c.icone}</span><div><b>${c.nome}</b><small>${c.desc}</small></div></div>`).join('')}</div>` : ''}
     <details class="revisao"><summary>Revisar minhas respostas</summary>
@@ -712,6 +867,8 @@ function verificarConquistas(estrelas, acertos, total, fase, saldo = 0) {
   if (aluno.maiorSequencia >= 5) add('sequencia5');
   if (aluno.fases[fase.id].tentativas >= 3) add('persistente');
   if (fase.id === 'f8' && estrelas > 0) add('antigolpe');
+  if (fase.avaliacao) add('avaliacao');
+  if (MUNDOS[4] && mundoCompleto(aluno, MUNDOS[4])) add('formatura');
   if (fase.id === 'f10' && estrelas > 0) add('graficos');
   if (fase.id === 'f11' && estrelas > 0) add('consciente');
   if (fasesConcluidas(aluno) >= 6) add('metade');
@@ -719,6 +876,8 @@ function verificarConquistas(estrelas, acertos, total, fase, saldo = 0) {
   if (mundoCompleto(aluno, MUNDOS[0])) add('trilha');
   if (mundoCompleto(aluno, MUNDOS[1])) add('mundo2');
   if (mundoCompleto(aluno, MUNDOS[2])) add('mundo3');
+  if (MUNDOS[3] && mundoCompleto(aluno, MUNDOS[3])) add('mundo4');
+  if (quiz?.respostas.some(r => r.tipo === 'montar' && r.acertou)) add('montador');
   if (FASES.every(f => (aluno.fases[f.id]?.estrelas || 0) === 3)) add('lenda');
   if (BIFURCACOES.some(par => par.every(id => faseConcluida(aluno, id)))) add('explorador');
   if (totalEstrelas(aluno) >= 20) add('estrelas');
@@ -920,7 +1079,8 @@ function resumoAluno(a) {
     id: a.id, nome: a.nome, turma: nomeTurma(a.turma), semTurma: !turmaOficial(a.turma), personagem: (personagemDe(a.personagem) || {}).nome || '-',
     pontos: totalPontos(a), estrelas: totalEstrelas(a), fases: fasesConcluidas(a), tentativas: a.tentativas.length,
     respondidas: resp.length, acertos, taxa: resp.length ? Math.round(acertos / resp.length * 100) : 0,
-    moedas: calcularMoedas(a).saldo, itens: comprasDe(a).length, xp: xpTotal(a), patente: PATENTES[patenteDe(a)].nome,
+    moedas: calcularMoedas(a).saldo, diamantes: saldoDiamantes(a), itens: comprasDe(a).length, xp: xpTotal(a), xpTemporada: xpTemporada(a), patente: PATENTES[patenteDe(a)].nome,
+    patenteT1: PATENTES[patenteNaTemporada(a, TEMPORADAS[0])].nome,
     conquistas: a.conquistas.length, meta: a.meta ? `${a.meta.produto} - ${brl(a.meta.preco)}${a.meta.tipo ? ' - ' + a.meta.tipo : ''} (${Math.round(a.meta.guardado / a.meta.preco * 100)}%)` : '-',
   };
 }
@@ -1044,6 +1204,7 @@ async function apagarConta(a) {
 
 function renderPainel() {
   renderPendentes();
+  renderAnalise();
   const lista = alunosFiltrados();
   const resumos = lista.map(resumoAluno).sort((a, b) => b.pontos - a.pontos);
   const resp = lista.flatMap(a => a.tentativas.flatMap(t => t.respostas));
@@ -1149,8 +1310,8 @@ const csv = linhas => '﻿' + linhas.map(l => l.map(csvCel).join(';')).join('\r\
 const hoje = () => new Date().toISOString().slice(0, 10);
 
 function exportarResumo() {
-  const linhas = [['Estudante', 'Turma', 'Personagem', 'Pontos', 'Estrelas', 'Fases concluídas', 'Tentativas', 'Questões respondidas', 'Acertos', '% acerto', 'Conquistas', 'XP total', 'Patente', 'Moedas', 'Itens comprados', 'Meta']];
-  alunosFiltrados().map(resumoAluno).forEach(r => linhas.push([r.nome, r.turma, r.personagem, r.pontos, r.estrelas, r.fases, r.tentativas, r.respondidas, r.acertos, r.taxa, r.conquistas, r.xp, r.patente, r.moedas, r.itens, r.meta]));
+  const linhas = [['Estudante', 'Turma', 'Personagem', 'Pontos', 'Estrelas', 'Fases concluídas', 'Tentativas', 'Questões respondidas', 'Acertos', '% acerto', 'Conquistas', 'XP total', `XP Temporada ${TEMPORADA.n}`, `Patente Temporada ${TEMPORADA.n}`, 'Patente Temporada 1', 'Moedas', 'Diamantes', 'Itens', 'Meta']];
+  alunosFiltrados().map(resumoAluno).forEach(r => linhas.push([r.nome, r.turma, r.personagem, r.pontos, r.estrelas, r.fases, r.tentativas, r.respondidas, r.acertos, r.taxa, r.conquistas, r.xp, r.xpTemporada, r.patente, r.patenteT1, r.moedas, r.diamantes, r.itens, r.meta]));
   baixar(`resumo-estudantes-${hoje()}.csv`, csv(linhas), 'text/csv;charset=utf-8');
 }
 
@@ -1199,6 +1360,11 @@ function importarBackup(arquivo) {
         // Itens da lojinha: junta os dois lados sem repetir o mesmo item.
         const itens = new Set((atual.compras || []).map(c => c.item));
         (Array.isArray(a.compras) ? a.compras : []).forEach(c => { if (c?.item && !itens.has(c.item)) { (atual.compras ||= []).push(c); itens.add(c.item); } });
+        // Diamantes gastos, baús, câmbio e gráficos do ateliê: junta pelo id.
+        ['transacoes', 'graficos'].forEach(campo => {
+          const ids = new Set((atual[campo] || []).map(t => t?.id));
+          (Array.isArray(a[campo]) ? a[campo] : []).forEach(t => { if (t?.id && !ids.has(t.id)) { (atual[campo] ||= []).push(t); ids.add(t.id); } });
+        });
       });
       Store.salvar(dados);
       toast(`✅ Importado: ${adicionados} novos, ${mesclados} mesclados.`);
@@ -1278,8 +1444,13 @@ document.addEventListener('DOMContentLoaded', () => {
   iniciarPainel();
   iniciarRanking();
   iniciarLoja();
+  iniciarAtelie();
+  iniciarPesquisa();
   $('#btn-trocar-personagem').onclick = abrirPerfil;
-  $('#topo-moedas-btn').onclick = abrirLoja;
+  $('#topo-moedas-btn').onclick = () => abrirLoja(['bau', 'diamante'].includes(abaLoja) ? 'heroi' : abaLoja);
+  $('#topo-diamantes-btn').onclick = () => abrirLoja('diamante');
+  $('#topo-ofensiva-wrap').onclick = abrirOfensiva;
+  $('#atelie-voltar').onclick = () => abrirTrilha();
   $('#nav-inferior').onclick = e => {
     const b = e.target.closest('[data-ir]'); if (!b || !aluno) return;
     ({ trilha: abrirTrilha, loja: abrirLoja, ranking: abrirRanking, perfil: abrirPerfil })[b.dataset.ir]();

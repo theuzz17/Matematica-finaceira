@@ -59,16 +59,17 @@
         <span id="topo-avatar" class="avatar"></span><span id="topo-nome"></span>
       </button>
       <div class="topo-stats">
-        <span class="stat ofensiva" id="topo-ofensiva-wrap" title="Ofensiva"><span class="fogo-ic">🔥</span> <b id="topo-ofensiva">0</b></span>
+        <button class="stat ofensiva" id="topo-ofensiva-wrap" title="Ofensiva" aria-label="Ofensiva: ver metas e protetores"><span class="fogo-ic">🔥</span> <b id="topo-ofensiva">0</b></button>
         <button class="stat stat-moedas" id="topo-moedas-btn" title="Moedas: abrir a lojinha" aria-label="Moedas, abrir a lojinha"><svg class="ic-moeda" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#fbbf24" stroke="#b45309" stroke-width="1.5"/><circle cx="10" cy="10" r="5.6" fill="none" stroke="#d97706" stroke-width="1.3"/></svg> <b id="topo-moedas">0</b></button>
-        <span class="stat" title="Pontos">💎 <b id="topo-pontos">0</b></span>
+        <button class="stat" id="topo-diamantes-btn" title="Diamantes: abrir a Loja de Diamantes" aria-label="Diamantes, abrir a Loja de Diamantes">💎 <b id="topo-diamantes">0</b></button>
         <span class="stat" title="Estrelas">⭐ <b id="topo-estrelas">0</b></span>
       </div>
     </header>
     <div class="conteudo">
       <div id="meta-resumo"></div>
+      <div id="cartoes-trilha" class="cartoes-trilha"></div>
       <h2 class="titulo-trilha">🗺️ Trilha do Dinheiro Esperto</h2>
-      <p class="subtitulo-trilha">3 mundos · 33 fases · nas bifurcações 🔀 você escolhe o caminho</p>
+      <p class="subtitulo-trilha" id="subtitulo-trilha">4 mundos · 44 fases · nas bifurcações 🔀 você escolhe o caminho</p>
       <div id="mundos-nav" class="mundos-nav"></div>
       <div id="mapa" class="mapa"></div>
     </div>
@@ -78,9 +79,22 @@
   <section id="tela-loja" class="tela">
     <header class="topo">
       <strong class="topo-tit">🛍️ Lojinha</strong>
-      <span class="stat stat-moedas" title="Suas moedas"><svg class="ic-moeda" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#fbbf24" stroke="#b45309" stroke-width="1.5"/><circle cx="10" cy="10" r="5.6" fill="none" stroke="#d97706" stroke-width="1.3"/></svg> <b id="loja-saldo">0</b> moedas</span>
+      <div class="topo-stats">
+        <span class="stat stat-moedas" title="Suas moedas"><svg class="ic-moeda" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#fbbf24" stroke="#b45309" stroke-width="1.5"/><circle cx="10" cy="10" r="5.6" fill="none" stroke="#d97706" stroke-width="1.3"/></svg> <b id="loja-saldo">0</b><span class="so-largo"> moedas</span></span>
+        <span class="stat" title="Seus diamantes">💎 <b id="loja-diamantes">0</b><span class="so-largo"> diamantes</span></span>
+      </div>
     </header>
     <div class="conteudo" id="loja-conteudo"></div>
+  </section>
+
+  <!-- ATELIÊ DE GRÁFICOS -->
+  <section id="tela-atelie" class="tela">
+    <header class="topo">
+      <button class="btn btn-texto claro" id="atelie-voltar" aria-label="Voltar para a trilha">← Trilha</button>
+      <strong class="topo-tit">🎨 Ateliê de Gráficos</strong>
+      <span></span>
+    </header>
+    <div class="conteudo" id="atelie-conteudo"></div>
   </section>
 
   <!-- RANKING -->
@@ -138,6 +152,16 @@
     </button>
   </section>
 
+  <!-- RODA DE CONVERSA (questionário da pesquisa) -->
+  <section id="tela-pesquisa" class="tela">
+    <header class="quiz-topo pq-topo">
+      <button class="btn-icone" id="pesquisa-sair" aria-label="Sair (suas respostas ficam salvas)">✖</button>
+      <div class="quiz-progresso"><i id="pesquisa-barra"></i></div>
+      <span id="pesquisa-passo" class="quiz-contador"></span>
+    </header>
+    <div class="conteudo" id="pesquisa-conteudo"></div>
+  </section>
+
   <!-- RESULTADO -->
   <section id="tela-resultado" class="tela">
     <div class="conteudo resultado" id="resultado-conteudo"></div>
@@ -155,6 +179,8 @@
       </div>
       <div id="painel-pendentes" class="painel-card painel-pendentes nao-imprimir" hidden></div>
       <div id="painel-tiles" class="tiles"></div>
+
+      <div id="painel-pesquisa" class="painel-card painel-pesquisa"></div>
 
       <div class="painel-card">
         <h3>Acerto por conteúdo</h3>
@@ -208,10 +234,16 @@
   <script src="js/questoes.js"></script>
   <script src="js/questoes2.js"></script>
   <script src="js/questoes3.js"></script>
+  <script src="js/questoes4.js"></script>
   <script src="js/trilha.js"></script>
   <script src="js/ranking.js"></script>
   <script src="js/perfil.js"></script>
   <script src="js/loja.js"></script>
+  <script src="js/itens2.js"></script>
+  <script src="js/carteira.js"></script>
+  <script src="js/graficos.js"></script>
+  <script src="js/pesquisa.js"></script>
+  <script src="js/analise.js"></script>
   <script src="js/sons.js"></script>
   <script src="js/protecao.js"></script>
   <script src="js/app.js"></script>

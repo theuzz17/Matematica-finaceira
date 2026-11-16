@@ -42,8 +42,14 @@ function calcularMoedas(a) {
     detalhes.set(t, { moedas, partes });
   });
   const compras = comprasDe(a);
-  const gasto = compras.reduce((s, c) => s + (Number.isFinite(+c.preco) ? +c.preco : 0), 0);
-  return { ganho, gasto, saldo: Math.max(0, ganho - gasto), detalhes, compras, tentativas: tent };
+  let gasto = compras.reduce((s, c) => s + (Number.isFinite(+c.preco) ? +c.preco : 0), 0);
+  // Câmbio (diamantes → moedas) entra; baús comprados com moedas saem (ver carteira.js).
+  const transacoes = transacoesDe(a);
+  transacoes.forEach(t => {
+    if (t.tipo === 'cambio' && +t.moedas > 0) ganho += +t.moedas;
+    if (t.tipo === 'bau' && +t.moedas > 0) gasto += +t.moedas;
+  });
+  return { ganho, gasto, saldo: Math.max(0, ganho - gasto), detalhes, compras, tentativas: tent, transacoes };
 }
 const saldoMoedas = a => calcularMoedas(a).saldo;
 
@@ -85,11 +91,15 @@ function bandeirinhas() {
 // Lugares onde se veste um item (um item por lugar). A capa fica atrás do bichinho.
 const SLOTS_LOJA = ['capa', 'cabeca', 'olhos', 'pescoco', 'fundo', 'efeito'];
 // Prateleiras da loja. As peças de herói ficam todas juntas na prateleira "Heróis".
+// As três primeiras (destaque) ficam numa linha maior no alto.
 const ABAS_LOJA = [
-  { id: 'heroi', nome: 'Heróis', icone: '🦸' },
+  { id: 'bau', nome: 'Baús', icone: '🎁', destaque: true },
+  { id: 'diamante', nome: 'Diamantes', icone: '💎', destaque: true },
+  { id: 'heroi', nome: 'Heróis', icone: '🦸', destaque: true },
   { id: 'cabeca', nome: 'Chapéus', icone: '🎩' },
   { id: 'olhos', nome: 'Óculos', icone: '👓' },
   { id: 'pescoco', nome: 'Roupas', icone: '🎀' },
+  { id: 'capa', nome: 'Capas', icone: '🧣' },
   { id: 'fundo', nome: 'Fundos', icone: '🏞️' },
   { id: 'efeito', nome: 'Efeitos', icone: '✨' },
 ];
@@ -461,25 +471,30 @@ const DICAS_COMPRA = [
   'Experimentou no provador? Compre só se gostou de verdade.',
 ];
 
-function abrirLoja() {
+function abrirLoja(aba) {
+  if (typeof aba === 'string' && ABAS_LOJA.some(x => x.id === aba)) abaLoja = aba;
   itemProvando = null;
   renderLoja();
   mostrar('tela-loja');
 }
 
+// Item só de baú não se compra direto. Item de diamante usa o saldo de diamantes.
+const saldoPara = (a, item, ext) => (item.moeda === 'diamantes' ? (ext.diamantes ?? saldoDiamantes(a)) : ext.saldo);
 function estadoItem(a, item, ext, vis) {
   if (temItem(a, item.id)) return vis[item.slot] === item.id ? 'usando' : 'seu';
   if (requisitoItem(a, item)) return 'bloqueado';
-  return ext.saldo >= item.preco ? 'compravel' : 'caro';
+  if (item.loja === 'bau') return 'bau';
+  return saldoPara(a, item, ext) >= item.preco ? 'compravel' : 'caro';
 }
 
-function precoHTML(v) { return `<span class="preco">${ICONE_MOEDA}${v}</span>`; }
+function precoHTML(v, moeda) { return moeda === 'diamantes' ? `<span class="preco preco-d">${ICONE_DIAMANTE}${v}</span>` : `<span class="preco">${ICONE_MOEDA}${v}</span>`; }
 const RODAPE_CARTAO = {
   usando: () => '<span class="tag-usando">✓ Usando</span>',
   seu: () => '<span class="tag-seu">Seu</span>',
-  bloqueado: preco => `<span class="tag-bloq">🔒 ${precoHTML(preco)}</span>`,
-  compravel: preco => precoHTML(preco),
-  caro: preco => precoHTML(preco),
+  bloqueado: (preco, moeda) => `<span class="tag-bloq">🔒 ${precoHTML(preco, moeda)}</span>`,
+  bau: () => '<span class="tag-bau">🎁 Só no baú</span>',
+  compravel: (preco, moeda) => precoHTML(preco, moeda),
+  caro: (preco, moeda) => precoHTML(preco, moeda),
 };
 
 function cartaoItem(item, ext, vis, p) {
@@ -487,7 +502,7 @@ function cartaoItem(item, ext, vis, p) {
   return `<button class="item-card ${est} ${itemProvando === item.id ? 'sel' : ''}" data-item="${item.id}" style="--rar:${rar.cor}" aria-label="${esc(item.nome)}">
     <span class="item-raridade">${rar.nome}</span>
     <span class="item-avatar">${avatarSVG(p, 'item', { ...vis, [item.slot]: item.id })}</span>
-    <b>${esc(item.nome)}</b>${RODAPE_CARTAO[est](item.preco)}</button>`;
+    <b>${esc(item.nome)}</b>${RODAPE_CARTAO[est](item.preco, item.moeda)}</button>`;
 }
 
 function cartaoKit(kit, ext, vis, p) {
@@ -520,17 +535,19 @@ function painelProvador(sel, ext, vis, p) {
       ${pk.faltam.length ? `<small class="kit-conta">Separado: <s>${pk.cheio}</s> · No kit: <b>${pk.preco}</b> · Economia de ${pk.economia} moedas</small>` : '<small>Você já tem as 3 peças.</small>'}
       <div class="prov-acoes">${acao}<button class="btn btn-texto" data-acao="cancelar">Voltar</button></div>`;
   }
-  const est = estadoItem(aluno, sel, ext, vis), req = requisitoItem(aluno, sel), rar = RARIDADES[sel.raridade];
+  const est = estadoItem(aluno, sel, ext, vis), req = requisitoItem(aluno, sel), rar = RARIDADES[sel.raridade], dm = sel.moeda === 'diamantes';
   const acao = {
     usando: '<button class="btn btn-secundario" data-acao="tirar">Tirar</button>',
     seu: '<button class="btn btn-primario" data-acao="usar">Vestir</button>',
     bloqueado: `<span class="prov-aviso">🔒 ${esc(req || '')}</span>`,
-    compravel: `<button class="btn btn-primario" data-acao="comprar">Comprar ${precoHTML(sel.preco)}</button>`,
-    caro: `<span class="prov-aviso">Faltam ${precoHTML(sel.preco - ext.saldo)} moedas</span>`,
+    bau: '<button class="btn btn-primario" data-acao="ir-baus">🎁 Ver os baús</button>',
+    compravel: `<button class="btn btn-primario" data-acao="comprar">Comprar ${precoHTML(sel.preco, sel.moeda)}</button>`,
+    caro: `<span class="prov-aviso">Faltam ${precoHTML(sel.preco - saldoPara(aluno, sel, ext), sel.moeda)} ${dm ? 'diamantes' : 'moedas'}</span>`,
   }[est];
+  const quais = est === 'bau' ? BAUS.filter(b => b.chances[sel.raridade] && (!dm || b.moeda === 'diamantes')).map(b => b.nome) : [];
   return `<span class="prov-raridade" style="--rar:${rar.cor}">${rar.nome}</span>
     <b>${esc(sel.nome)}</b>
-    <small>${est === 'usando' ? 'Seu bichinho está usando.' : est === 'seu' ? 'Você já tem este item.' : `Preço: ${sel.preco} moedas`}</small>
+    <small>${est === 'usando' ? 'Seu bichinho está usando.' : est === 'seu' ? 'Você já tem este item.' : est === 'bau' ? `Só sai nos baús: ${lista(quais)}.` : `Preço: ${sel.preco} ${dm ? 'diamantes' : 'moedas'}`}</small>
     <div class="prov-acoes">${acao}<button class="btn btn-texto" data-acao="cancelar">Voltar</button></div>`;
 }
 
@@ -538,7 +555,9 @@ function extratoHTML(ext) {
   const movs = [
     ...ext.tentativas.map(t => ({ t, d: ext.detalhes.get(t) })).filter(x => x.d?.moedas)
       .map(({ t, d }) => ({ data: t.data, texto: FASE_POR_ID[t.faseId]?.nome || t.fase || 'Fase', valor: d.moedas })),
-    ...ext.compras.map(c => ({ data: c.data, texto: `Compra: ${ITEM_POR_ID[c.item].nome}`, valor: -(+c.preco || 0) })),
+    ...ext.compras.filter(c => +c.preco > 0).map(c => ({ data: c.data, texto: `Compra: ${ITEM_POR_ID[c.item].nome}`, valor: -(+c.preco || 0) })),
+    ...ext.transacoes.filter(t => t.tipo === 'cambio' && +t.moedas > 0).map(t => ({ data: t.data, texto: `Câmbio: ${t.diamantes} 💎`, valor: +t.moedas })),
+    ...ext.transacoes.filter(t => t.tipo === 'bau' && +t.moedas > 0).map(t => ({ data: t.data, texto: BAU_POR_ID[t.bau]?.nome || 'Baú', valor: -t.moedas })),
   ].sort((x, y) => String(y.data).localeCompare(String(x.data))).slice(0, 15);
   const quando = d => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); };
   return `<details class="extrato"><summary>📜 Meu extrato de moedas</summary>
@@ -554,33 +573,38 @@ function extratoHTML(ext) {
     <li>Desafio do mundo: vale <b>o dobro</b></li>
     <li>Primeira fase concluída no dia: <b>+${REGRAS_MOEDAS.dia}</b></li>
     <li>Treinar uma fase que já tem 3 estrelas (ou repetir sem estrela nova): <b>+${REGRAS_MOEDAS.treino}</b> (até ${REGRAS_MOEDAS.treinosPorDia} por dia)</li>
+    <li>Casa de Câmbio (prateleira Diamantes): <b>${CAMBIO.diamantes} 💎 = ${CAMBIO.moedas} moedas</b></li>
   </ul></details>`;
 }
 
 function renderLoja() {
   const ext = calcularMoedas(aluno), vis = visualDe(aluno), p = personagem();
+  ext.diamantes = saldoDiamantes(aluno);
   const sel = itemProvando ? (KIT_POR_ID[itemProvando] || ITEM_POR_ID[itemProvando]) : null;
   const provador = !sel ? vis : sel.pecas ? vestirKit(vis, sel) : { ...vis, [sel.slot]: sel.id };
   const itens = ITENS_LOJA.filter(i => abaDoItem(i) === abaLoja);
   const grade = lista => `<div class="grade-itens">${lista}</div>`;
-  const prateleira = abaLoja === 'heroi'
+  const prateleira = abaLoja === 'bau' ? htmlAbaBaus()
+    : abaLoja === 'diamante' ? htmlAbaDiamantes(p, ext, vis)
+    : abaLoja === 'heroi'
     ? `<h3 class="loja-secao">🦸 Kits de herói <small>${Math.round(DESCONTO_KIT * 100)}% mais barato que comprar as peças separadas</small></h3>
        ${grade(KITS.map(k => cartaoKit(k, ext, vis, p)).join(''))}
        <h3 class="loja-secao">Peças separadas</h3>
        ${grade(itens.map(i => cartaoItem(i, ext, vis, p)).join(''))}`
     : grade(itens.map(i => cartaoItem(i, ext, vis, p)).join(''));
   $('#loja-saldo').textContent = ext.saldo;
+  $('#loja-diamantes').textContent = ext.diamantes;
+  const aba = s => `<button class="aba ${s.id === abaLoja ? 'ativa' : ''}" role="tab" aria-selected="${s.id === abaLoja}" data-aba="${s.id}"><span aria-hidden="true">${s.icone}</span>${s.nome}${s.id === 'bau' && bausDePremio(aluno).length ? '<i class="aba-ponto" aria-label="tem baú para abrir"></i>' : ''}</button>`;
   $('#loja-conteudo').innerHTML = `
     <div class="provador">
       <span class="provador-avatar" style="--moldura:${molduraDe(aluno)}">${avatarSVG(p, 'provador', provador)}</span>
       <div class="provador-info">${painelProvador(sel, ext, vis, p)}</div>
     </div>
-    <div class="abas abas-loja" role="tablist" aria-label="Prateleiras da loja">${ABAS_LOJA.map(s => `
-      <button class="aba ${s.id === abaLoja ? 'ativa' : ''}" role="tab" aria-selected="${s.id === abaLoja}" data-aba="${s.id}"><span aria-hidden="true">${s.icone}</span>${s.nome}</button>`).join('')}
-    </div>
+    <div class="abas abas-loja abas-destaque" role="tablist" aria-label="Baús, diamantes e heróis">${ABAS_LOJA.filter(s => s.destaque).map(aba).join('')}</div>
+    <div class="abas abas-loja" role="tablist" aria-label="Prateleiras da loja">${ABAS_LOJA.filter(s => !s.destaque).map(aba).join('')}</div>
     ${prateleira}
     <p class="loja-resumo">🎒 Você tem ${comprasDe(aluno).length} de ${ITENS_LOJA.length} itens.</p>
-    ${extratoHTML(ext)}
+    ${abaLoja === 'diamante' ? '' : extratoHTML(ext)}
     <p class="aviso">As moedas são do jogo e não valem dinheiro de verdade.</p>`;
 }
 
@@ -588,11 +612,20 @@ function iniciarLoja() {
   $('#loja-conteudo').onclick = e => {
     const aba = e.target.closest('[data-aba]');
     if (aba) { abaLoja = aba.dataset.aba; itemProvando = null; renderLoja(); return; }
+    const bau = e.target.closest('[data-comprar-bau]');
+    if (bau) { comprarBau(bau.dataset.comprarBau); return; }
+    const premio = e.target.closest('[data-abrir-premio]');
+    if (premio) { abrirBauDePremio(premio.dataset.abrirPremio); return; }
+    const cambio = e.target.closest('[data-cambio]'), valor = e.target.closest('[data-cambio-valor]');
+    if (cambio || valor) { qtdCambio = valor ? +valor.dataset.cambioValor : qtdCambio + CAMBIO.diamantes * +cambio.dataset.cambio * (qtdCambio >= 100 ? 5 : 1); renderLoja(); return; }
     const card = e.target.closest('[data-item]');
     if (card) { itemProvando = itemProvando === card.dataset.item ? null : card.dataset.item; renderLoja(); return; }
     const b = e.target.closest('[data-acao]'); if (!b) return;
     const item = itemProvando && ITEM_POR_ID[itemProvando], kit = itemProvando && KIT_POR_ID[itemProvando];
     const acao = b.dataset.acao;
+    if (acao === 'cambiar') { confirmarCambio(+b.dataset.qtd); return; }
+    if (acao === 'protetor') { comprarProtetor(); return; }
+    if (acao === 'ir-baus') { abaLoja = 'bau'; itemProvando = null; renderLoja(); return; }
     if (acao === 'cancelar') { itemProvando = null; renderLoja(); }
     else if (acao === 'tirar-tudo') { aluno.visual = {}; salvarAluno(); renderLoja(); }
     else if (acao === 'usar' && item) vestirItem(item);
@@ -614,23 +647,24 @@ function vestirItem(item) {
 const comprasSalvas = () => (Array.isArray(aluno.compras) ? aluno.compras : []);
 
 function confirmarCompra(item) {
-  const ext = calcularMoedas(aluno);
-  if (ext.saldo < item.preco || requisitoItem(aluno, item) || temItem(aluno, item.id)) { renderLoja(); return; }
+  const dm = item.moeda === 'diamantes', saldoAgora = () => (dm ? saldoDiamantes(aluno) : calcularMoedas(aluno).saldo), saldo = saldoAgora();
+  if (item.loja === 'bau' || saldo < item.preco || requisitoItem(aluno, item) || temItem(aluno, item.id)) { renderLoja(); return; }
   const p = personagem();
   abrirModal(`<div class="compra">
-    <h2>🛍️ Comprar ${esc(item.nome)}?</h2>
+    <h2>${dm ? '💎' : '🛍️'} Comprar ${esc(item.nome)}?</h2>
     <span class="compra-avatar" style="--moldura:${molduraDe(aluno)}">${avatarSVG(p, 'compra', { ...visualDe(aluno), [item.slot]: item.id })}</span>
     <div class="res-numeros">
-      <div><b>${ext.saldo}</b><small>você tem</small></div>
+      <div><b>${saldo}</b><small>${dm ? 'diamantes' : 'você tem'}</small></div>
       <div><b>−${item.preco}</b><small>preço</small></div>
-      <div><b>${ext.saldo - item.preco}</b><small>vai sobrar</small></div>
+      <div><b>${saldo - item.preco}</b><small>vai sobrar</small></div>
     </div>
     <p class="dica-consciente">💭 ${R.pick(DICAS_COMPRA)}</p>
     <button class="btn btn-primario btn-grande" id="btn-confirmar-compra">Comprar e vestir</button>
     <button class="btn btn-texto" onclick="fecharModal()">Agora não</button></div>`);
   $('#btn-confirmar-compra').onclick = () => {
-    if (calcularMoedas(aluno).saldo < item.preco || temItem(aluno, item.id)) { fecharModal(); renderLoja(); return; }
-    aluno.compras = [...comprasSalvas(), { item: item.id, preco: item.preco, data: new Date().toISOString() }];
+    if (saldoAgora() < item.preco || temItem(aluno, item.id)) { fecharModal(); renderLoja(); return; }
+    const data = new Date().toISOString();
+    aluno.compras = [...comprasSalvas(), dm ? { item: item.id, preco: 0, diamantes: item.preco, data } : { item: item.id, preco: item.preco, data }];
     aluno.visual = { ...visualDe(aluno), [item.slot]: item.id };
     salvarAluno();
     fecharModal();
