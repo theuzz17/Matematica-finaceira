@@ -2,6 +2,9 @@
   "$schema": "https://matematica-financeira.vercel.app/",
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    { "source": "/((?!manutencao).*)", "destination": "/manutencao", "permanent": false }
+  ],
   "headers": [
     {
       "source": "/(.*)",
